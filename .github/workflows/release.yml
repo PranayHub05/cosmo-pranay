@@ -1,11 +1,11 @@
-# Every push is tested here, on computers nobody works on: the program, and the installer from installing to removing.
+# Every push that changes the app is tested here, on computers nobody works on: the program, and the installer from installing to removing.
 # A tag such as v1.0.0 also offers that installer for download.
 name: Test and release
 on:
   push:
     branches: [main]
     tags: ['v*']
-    paths-ignore: ['site/**', 'vercel.json', '**.md']
+    paths-ignore: ['site/**', 'docs/**', 'vercel.json', '**.md']
 permissions:
   contents: write
 jobs:

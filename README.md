@@ -1,256 +1,118 @@
+<div align="center">
+
+<img src="web/app/icon.svg" width="88" alt="">
+
 # Cosmo
 
-A study tracker for GATE Computer Science. You pick what to study today, start the clock, and say how well it went.
-Cosmo says when to review it, and a forest grows as you keep going.
+**A study tracker for GATE Computer Science**<br>
+Pick a topic, study it, and see it again before you forget it.
 
-## Install
+<a href="https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo-Setup.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/download-dark.webp"><img src="docs/download-light.webp" width="296" alt="Download for Windows"></picture></a>
 
-Cosmo is an app for Windows 10 and 11. **[Download it](https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo-Setup.exe)** and double-click it: it needs no administrator,
-opens Cosmo, and puts it in the start menu. Windows doesn't know Cosmo yet and will warn you: choose **More info**, then **Run anyway**.
-A newer installer goes over the old one. Your data stays, also when you uninstall Cosmo.
+Free · Windows 10 or 11 · no account · [How to install](INSTALL.md)
 
-To work on Cosmo or to make the installer yourself you need [Node.js](https://nodejs.org) 24 or newer. In a terminal:
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.webp"><img src="docs/hero-light.webp" alt="Cosmo while you study: a large clock with 1:12:39 left on Memory management, in front of a forest in pixel art"></picture>
 
-    npm install
-    npm start        the app from the source
-    npm run demo     a made-up year of study to look around in, in your browser
-    npm test
-    npm run app:try  the app as people get it, but under another name and without an installer, in dist/try
-    npm run app      makes the installer, in dist
+<sub>The pictures on this page show a made-up student.</sub>
 
-None of these but the installer touches a Cosmo you have installed: they have data, a port and a name of their own. From the source the data is in the project's data folder.
-Don't try the installer out on a computer with a Cosmo in use: it takes the same place. GitHub does that with every push (`tools/try-installer.ps1`).
+</div>
 
-## Every day
+Preparing for GATE takes months of lectures, books, notes and old papers. Somewhere on the way you lose track of what you have done, and of what you have already forgotten again.
 
-Everything daily is on one screen, **Today**.
+Cosmo keeps track of both. You decide what to study. Cosmo runs the clock, writes it down, and tells you when a topic is about to slip your mind.
 
-1. **Pick task from scheduled list**, and the clock starts:
-   - **Notes**: the ones you are closest to forgetting, with how much of them is left and the curve of that memory. Those after them follow once
-     they are on your list.
-   - **Lecture**: a playlist, with how long to watch today. It asks which topic the lecture is about, and the time counts for that topic. The video
-     plays below the timer.
-   - **Book**: with the pages for today. It asks for the topic too.
-   - **PYQs**: choose a topic.
-2. A block is 90 minutes, then there is a 5 minute break. **Stop** when you are done, and say how it went. After a lecture: whether you
-   made notes. After notes: how well they came back, from 1 to 10. After questions: how many you solved, and how many were right.
-   After a book: the pages.
+## How it works
 
-A playlist or a book with a finish date gets its part of every day. The others share what is left of the day you aim for once the notes are
-done, each by the time it still takes. Notes never take more than half of it.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/loop-dark.webp"><img src="docs/loop-light.webp" alt="1. Pick what to study. 2. Study until the bell: 90 minutes, then a short break. 3. Say how well it went, from 1 to 10. 4. It comes back in time, here in 20 days. Then it starts again."></picture>
 
-**Add task** puts something else on today's list: choose playlist, notes, book or PYQs, then the topic it covers. New playlists (paste the YouTube
-link) and new books are made there as well. ▶ or its number starts it. **Lecture**, beside it, is for a lecture that is in no playlist.
-Did something without the clock? ✓ writes it down.
+Your whole day is on one screen. Below your list Cosmo suggests what is worth doing now: notes you are about to forget, the next lecture, today’s pages. You pick.
 
-## Playlists play in Cosmo
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/today-dark.webp"><img src="docs/today-light.webp" alt="The main screen: 405 days to GATE 2028, 1 h 10 of 3 h 30 done today, two tasks ticked off and one to go. Below them, notes, a lecture, a book and questions to pick from"></picture>
 
-Start a playlist, and below the timer is the video you were on, at the second where your last session stopped. If that one was finished, it is the
-next in line.
+## What it helps you with
 
-- **The clock follows the video's progress bar.** Pause one, and the other pauses too. Only playing time counts: not loading, not advertisements.
-- When a video ends, the next one follows by itself, in full screen too. A sitting is about the one topic you chose for it.
-- Study time is real time. An hour of video at 1.5× is 40 minutes of study, and brings the playlist an hour further. The speed you choose in the
-  player is kept for the playlist.
-- What you skip doesn't count. What you watch again counts as study, but not as progress.
-- When the time is over the bell rings, and the break comes when the video ends or when you pause it.
-- On another tab the video goes on in the corner. If the browser crashes, Cosmo knows where you were to about five seconds.
-- The playlist's own page (click its name) lists the videos with what you watched of each. Click one to play it.
+### Finishing that YouTube playlist
 
-Hours logged without the player count from the first video on, as do those of playlists typed in without a link. If YouTube doesn't let a video be
-played outside its own site, Cosmo says so, and you watch it there with the clock by hand.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/playlist-dark.webp"><img align="right" width="440" src="docs/playlist-light.webp" alt="A lecture plays inside Cosmo, with the clock above it"></picture>
 
-## Every topic has three parts
+Paste the link, and the lectures play inside Cosmo, right below the clock.
 
-- **Lectures**: the hours you watched, from a playlist or anywhere else, and the hours with a book.
-- **Notes**: how well you remember them, when you last reviewed them, and when they are due.
-- **PYQs**: how many you solved, and how many were right.
+The clock runs only while the video does, so an hour in Cosmo is an hour you really watched. Next time it goes on at the exact second where you stopped. And you can see on which day you will be done.
 
-**Syllabus** lists the subjects, with a bar for each topic: as tall and as green as you remember it. A subject opens its own page: its topics,
-the colour of each, when you last reviewed it and when it is next. Click a topic for the rest: its lectures, notes and PYQs, how the memory of
-it fades, your notes and a link to them, and a button to put any part on today's list.
+<br clear="all">
 
-One session is about one topic and one of its parts.
+### Remembering what you studied
 
-| Key | On Today | While the clock runs |
-|---|---|---|
-| `1`–`9` | start that pick | |
-| `a` or `/` | add a task: then `1`–`4` for its kind | |
-| `l` | start a lecture that is in no playlist | |
-| `1`–`9`, `0` | rate a review, `0` is 10 | |
-| `a`–`d`, `Enter`, `←` `→` | in Practice: choose, check and go on, move | |
-| `Space` | | pause, go on: the video too |
-| `d` | | note a distraction |
-| `+` `−` | | five minutes more or less |
-| `n`, `f` | | background noise, full screen |
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/revise-dark.webp"><img align="left" width="440" src="docs/revise-light.webp" alt="The topics of a subject, each with a colour, when it was last revised and when it is next"></picture>
 
-`Ctrl` with `+`, `−` and `0` makes everything larger, smaller, and as it was.
+Go through your notes, then say how well they came back, from 1 to 10. That is how Cosmo learns how fast you forget, and it brings each topic back just in time.
 
-## Practice
+One look shows how your memory is doing: green is fresh, yellow is fading, orange is due.
 
-GATE questions from 1987 to 2026, by subject and topic, one at a time: 3,795 of them, each with its year and difficulty.
-Choose the options (`a` to `d`, or a number to type), press Enter to check, and Enter again for the next. The clock only counts up.
-402 of them have no answer to check, nearly all written questions from before 2003. Solve those on paper, look at how they are solved,
-and mark yourself: Solved or Failed.
-Sort them by year or difficulty, or show only those you failed or never tried. The last try decides whether a question counts as solved.
+<br clear="all">
 
-Practising counts as study: a sitting on a topic is a session, with its time, how many you solved and how many were right. So it shows in
-your hours, in the topic's PYQs, and in Stats. While the focus clock runs on PYQs, the time is the clock's and only the results are added.
-Beside each subject and topic stands how many you solved / failed. A topic also says how much was right, and when you last practised it.
+### Practising previous years’ questions
 
-**Get the questions** on the Practice page brings them in, once. They are [GATE Overflow](https://gateoverflow.in)'s, so Cosmo doesn't come with them: it downloads
-the three topic-wise books they give away (46 MB, the edition for GATE CSE 2027), cuts the questions out on your computer, and deletes the books. That takes
-a minute or a few. If you have the books already, choose the files instead. The questions are cut out as printed, so formulas and figures are exactly
-theirs, and “How it is solved” opens the solution there. Difficulty is what the books say. They rarely say it of papers since 2018, so those go by
-their marks (1: easy, 2: medium), and the 412 with neither count as medium. Only 38 are called hard. The 21 questions the books mark as having no right
-option are left out.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/questions-dark.webp"><img align="right" width="440" src="docs/questions-light.webp" alt="A question about a graph with four options, answered correctly in 1:46"></picture>
 
-## Reviews
+3,795 GATE questions from 1987 to 2026, sorted by subject and topic. Solve one, check your answer, go to the next.
 
-They work as in Anki, with the notes of a topic for a card. The two numbers at the top of Today say where you are; click them to see which topics.
+Cosmo remembers which ones you got wrong, so you can go back to just those.
 
-- **New** (blue): topics you had the first lecture or reading on today.
-- **To review** (green): the notes to go through today. New notes come up the next day, and so does anything you forgot. After that a topic is due
-  again on the day worked out from your rating.
+They come from [GATE Overflow](https://gateoverflow.in)’s free books, which Cosmo gets for you with one click. The question in the picture is made up.
 
-A lecture alone brings nothing back. It does once you say you made notes.
-To review, close the book, write or say all you remember, check it, and rate that.
+<br clear="all">
 
-[FSRS](https://github.com/open-spaced-repetition/free-spaced-repetition-scheduler), the model Anki uses, turns each rating into the
-day you would be about to forget. Your first ratings set how fast you forget compared with the average. From 64 on, its optimizer
-fits the whole curve to you.
+### Getting through a thick book
 
-There is no fixed number of reviews. They get up to half of the time you usually study (the last two weeks; your daily target until there
-are a few days), at the minutes your reviews usually take. The most forgotten come first, and new notes never crowd out all of them. What doesn't fit moves on to the next days by itself,
-so nothing is ever overdue. In the last 45 days before the exam, spare time goes to what would be weakest on the day.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/book-dark.webp"><img align="left" width="440" src="docs/book-light.webp" alt="A book in Cosmo: six pages for today, 325 left, finished on February 13, in time for February 28"></picture>
 
-**The exam date** (6 February 2028) is a placeholder: GATE 2028 has not been announced. Change it in Settings once it is.
+Say by when you want to finish it. Cosmo tells you which pages to read today, learns how fast you read, and works out the day you will be done.
 
-## Stats
+It remembers your pace, so the next book starts with a good guess.
 
-**The preparation score** is what an average GATE paper would give you today, out of 100. It goes through every question of the 23 papers since
-2014 and adds up
+<br clear="all">
 
-> marks × studied × remembered × solve × in time
+### Knowing where you stand
 
-| Part | What it is | From |
-|---|---|---|
-| marks | 1 or 2, each paper brought to 100 | the papers |
-| studied | your hours on the topic ÷ the hours a topic usually takes you, at most 1; or 5 PYQs solved on it | lectures, books |
-| remembered | what FSRS says today; until the first review, fading as something hard | notes |
-| solve | 1 ÷ (1 + e^(difficulty − skill)), from your first try at each question | PYQs |
-| in time | 1 if you get to it in three hours at your speed, the surest first | the time your PYQs took |
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/score-dark.webp"><img align="right" width="440" src="docs/score-light.webp" alt="A preparation score of 44 out of 100, and how it rose over the year"></picture>
 
-Skill = your level + subject + topic + practice × ln(1 + PYQs solved on the topic). Cosmo finds the values that explain best what you got right
-and wrong (item response theory, the maths behind adaptive tests), allowing for lucky guesses. Wrong MCQs need no extra term: a blind guess
-earns ¼ of the marks and loses ¾ of a third of them, which is nothing.
+The preparation score says what an average GATE paper would give you today, out of 100. It goes by your hours, your notes and the questions you solved.
 
-**It is counted low on purpose, so that it never flatters you:**
+It is counted low on purpose, so that it doesn’t flatter you. Right below it you see where the missing marks are.
 
-- Skill is the lowest your results still allow, not the likeliest, and lower again for the exam hall.
-- One in four of your PYQs counts as one you may have seen solved before.
-- A topic you never solved a PYQ on counts as weaker. Written questions, which you mark yourself, and second tries don't count at all.
-- In the hall a question takes you a good third longer, and a quarter of an hour goes to reading and checking.
+<br clear="all">
 
-Tested on 40,040 simulated students whose real score is known, many of whom do worse in the hall, had seen a quarter of the questions or practised only
-what they are good at, it was above the real score for none. The price: a real 45 shows as about 27. All of this is `CAUTION` in
-[score.mjs](server/score.mjs). Those students are made up, though, and only an exam can tell how it does for you.
+## A forest that grows with you
 
-Its six pieces make the whole paper: *right*; *out of time*, which you could solve but would not get to; *forgotten*; *wrong*, going by your results;
-*not tested*, on topics you know with fewer than 5 PYQs solved; and *not studied*. The rank is that of GATE 2024 CS: 123,967 people, 14.92 marks on average
-([the organisers' report](https://gate2024.iisc.ac.in/wp-content/uploads/2026/04/GATE2024StatisticalAndPerformanceReportWebVersion.pdf), pages 5 and 11).
+Study for 15 minutes or more, and that day plants a tree. Keep going, and animals move in. These are the first sixty days:
 
-**Everything else on the page is counted from your record, and what it means is for you to say.** Only two things are worked out: what you remember today
-(by FSRS), and when a playlist or book will be done. The graphs are the same for everyone, in the same order and with the same groups, however much or
-little there is to show. The two filters, a subject and a period, apply to all of it. Every percentage has the number behind it and
-its **range**: the real value lies in it 19 times out of 20 (Wilson's interval). 50% of 20 PYQs can really be anything from 30 to 70%.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/forest-dark.webp"><img src="docs/forest-light.webp" alt="An empty meadow fills up with trees and animals, day by day"></picture>
 
-- **Subjects**: score, share of the paper's marks beside the share of your hours, topics begun, how much you remember today, PYQs right.
-- **PYQs**, at the first try: right over time; how many minutes they took; right by difficulty, type and marks.
-- **Notes**: how often you still remembered when a review came up, over time, by timing and by how settled the topic was; how likely you remember
-  each topic today (FSRS); and *maturity*, the marks of the paper by how settled their topics are. *Late* is a quarter of the wait, and at least two days,
-  past its date. *Mature* topics come back after three weeks or more; *exam-ready* ones have 5 PYQs solved and an even chance on a normal question as well.
-- **Hours**: lectures and books, notes, PYQs.
-- **Playlists and books**: what is left, how much an hour and a week, and when it will be done: the likeliest day, and between which it falls 8 times in 10,
-  going by your last 8 weeks.
+Below the forest every day has its square. The more you studied, the more it stands out:
 
-## The rest
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/days-dark.webp"><img src="docs/days-light.webp" alt="A calendar of the year 2026 in coloured squares, with streaks of 44 and 56 days marked"></picture>
 
-**The clock** loses nothing when you close Cosmo. If that, or the computer's sleep, was for over three minutes, it asks whether you were
-studying. With a video it needn't ask: it stops with the video. A small clock can stay on top of your other windows.
+There are eight sceneries to choose from, and two more that turn up around Christmas and Halloween:
 
-**Forest.** One tree for each day you study at least 15 minutes. Trees grow as you keep studying and as what you learned
-that day settles; animals come with your streak. The last 60 trees stand in the forest: a new one joins the front row, the
-rows behind move back, and the oldest leave. They all still count. The gear on the forest has every setting: scenery, weather, what plants a tree,
-what missed days do, the heatmap's colours and style, and the layout.
+<img src="docs/sceneries.webp" alt="Golden hour by the lake, a misty mountain valley, a rainy bamboo grove, lanterns at night, a starry night, an aurora, a Christmas market on a frozen river, synthwave, and a chalkboard">
 
-## Your data
+## Everything stays on your computer
 
-It is in plain files on your computer. There is no account, and nobody else gets to see it.
+There is no account, and nobody else gets to see what you enter. Your record is one ordinary file that belongs to you, and Cosmo keeps a copy of each of the last 14 days.
 
-| What | Where |
-|---|---|
-| Everything you enter, about 0.4 MB a year | `AppData\Roaming\Cosmo\cosmo.db` |
-| The questions, 78 MB | `AppData\Roaming\Cosmo\questions.db` |
-| A copy of your data for each day, the last 14 | `Documents\Cosmo backups` |
+It goes online only for your YouTube playlists, to get the questions once, and for real weather in your forest if you switch that on.
 
-Settings → **Your data** opens these places and lets you choose another folder for the copies, such as OneDrive or a USB stick. If that folder can't be written to one day,
-the copies go to `AppData\Roaming\Cosmo\backups` until it can.
+## Get Cosmo
 
-**Import** takes one of the daily copies or a file from **Export everything**. Everything in Cosmo gives way to it, so you can go back to any of those days, or move to
-another computer. What was there before is kept beside the daily copies, as `before-import-…`. The `.db` files are ordinary [SQLite](https://sqlite.org) databases that other programs
-can open, and an exported file is JSON.
+1. **[Download it](https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo-Setup.exe)** (118 MB) and double-click the file.
+2. Windows doesn’t know Cosmo yet and will warn you. Choose **More info**, then **Run anyway**.
+3. Cosmo opens. Pick your first topic.
 
-If something goes wrong, `cosmo.log` in the first folder says what.
+[INSTALL.md](INSTALL.md) has the rest: every screen in detail, the keys, where your data is, and how to build Cosmo yourself.
 
-Cosmo goes online only to read a playlist you add and to play its videos (YouTube), to get the questions (GitHub, where GATE Overflow keeps its books), and for live weather
-if you switch that on (MET Norway, with OpenStreetMap to find your city). The player is YouTube's own, so YouTube sees what you watch, as on its own site. It is loaded
-when you start a playlist, not before.
+## Thanks
 
-**If a playlist can't be read:** Cosmo reads playlists the way YouTube's own page does, which YouTube can change at any time.
-Then type the playlist's length by hand, or enter a free YouTube Data API key in Settings → Advanced.
+The forest is [Memory Forest](https://github.com/baraklevy20/memory-forest) by Barak Levy. The questions are from [GATE Overflow](https://gateoverflow.in) and its contributors. The dates for your revisions come from [FSRS](https://github.com/open-spaced-repetition). Everyone else is named [here](INSTALL.md#credits).
 
-## Where things are
-
-    desktop/main.mjs      the app's window; program.mjs runs the program below beside it
-    server/main.mjs       starts the program: the data file, its copies, and the screens
-    server/today.mjs      what Today shows: your list, and what is scheduled
-    server/calendar.mjs   which day each review falls on
-    server/practice.mjs   the question bank, and what became of each question
-    server/books.mjs      gets GATE Overflow's books; pyq/ cuts the questions out of them, and its topics.mjs says which topic each section belongs to
-    server/copies.mjs     the daily copies, and the way back to one
-    server/score.mjs      the preparation score
-    server/stats.mjs      everything measured on the Stats page
-    server/habits.mjs     regularity, consistency and focus rate, which no page shows at the moment
-    server/memory.mjs     FSRS, fitted to your ratings
-    server/terms.mjs      other words for each topic, for the search bars: add your own here
-    server/syllabus.mjs   the GATE syllabus a new Cosmo starts with
-    server/store.mjs      the data file; db.mjs has its tables
-    server/timer.mjs      the clock: blocks, breaks, pauses, and following a video
-    server/               also planning, playlists, the demo and the API
-    server/forest/        what the forest shows, worked out from your study
-    web/app/              the screens: today.js with schedule.js and add.js, focus.js, session.js, practice.js, syllabus.js, stats.js, settings.js; signs.js has the subjects' icons
-    web/app/player.js     the video below the timer; watching.js tells from its progress bar what was really watched
-    web/forest/           Memory Forest's renderer, unchanged
-    tools/icon.mjs        draws the app's icon; try-installer.ps1 installs, updates and removes Cosmo on GitHub's computers
-    site/                 the page with the download, https://cosmo-gate.vercel.app; vercel.json says how Vercel serves it
-    .github/workflows/    release.yml: every push is tested on GitHub's computers, installer included; a tag such as v1.0.0 also puts it up for download
-    test/                 the tests
-
-## Credits
-
-The forest and its heatmap are [Memory Forest](https://github.com/baraklevy20/memory-forest) 1.10.0 by Barak Levy,
-under the [MIT licence](web/forest/LICENSE). `web/forest` and `web/forest-art` are its own files; `server/forest` is a port of its Python side,
-changed to count study time instead of cards. `web/app/forest.js` changes two things about the drawing: where trees stand
-once there are more than 60, and the old round trees of the Frozen river market, which keep one crown. The add-on can be supported [on Patreon](https://www.patreon.com/BarakLevy).
-
-Questions: [GATE Overflow](https://gateoverflow.in), its contributors' topic-wise books.
-Scheduling: [ts-fsrs and the FSRS optimizer](https://github.com/open-spaced-repetition) (MIT).
-Interface: [Preact](https://preactjs.com) (MIT), [htm](https://github.com/developit/htm) (Apache 2.0).
-Type: Atkinson Hyperlegible Next and Mono, by the Braille Institute (SIL Open Font License).
-The app: [Electron](https://www.electronjs.org) (MIT). Reading the books: [MuPDF](https://mupdf.com) (AGPL).
-
-## Licence
-
-Copyright (C) 2026 dan-gsh. Cosmo is free software under the [GNU Affero General Public License](LICENSE), version 3 or later: you may use, share and change it, and
-whoever passes it on, changed or not, passes on the source as well. MuPDF, which Cosmo contains, asks for the same.
+Made by [dan-gsh](https://github.com/dan-gsh). Cosmo is free software under the [AGPL-3.0](LICENSE). It is not connected with the organisers of GATE.
