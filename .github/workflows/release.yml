@@ -1,4 +1,5 @@
-# Every push that changes the app is tested here, on computers nobody works on: the program, and the installer from installing to removing.
+# Every pull request, and every push that changes the app, is tested here on computers nobody works on: the program, and the installer from
+# installing to removing. What comes from somebody else's fork runs without any rights to this project.
 # A tag such as v1.0.0 also offers that installer for download, with what CHANGELOG.md says about the version.
 name: Test and release
 on:
@@ -6,6 +7,7 @@ on:
     branches: [main]
     tags: ['v*']
     paths-ignore: ['site/**', 'docs/**', 'vercel.json', '**.md']
+  pull_request:
 permissions:
   contents: write
 jobs:
