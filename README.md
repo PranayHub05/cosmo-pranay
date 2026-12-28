@@ -12,10 +12,14 @@ A newer installer goes over the old one. Your data stays, also when you uninstal
 To work on Cosmo or to make the installer yourself you need [Node.js](https://nodejs.org) 24 or newer. In a terminal:
 
     npm install
-    npm start        the app from the source, with data of its own in the project's data folder
+    npm start        the app from the source
     npm run demo     a made-up year of study to look around in, in your browser
     npm test
+    npm run app:try  the app as people get it, but under another name and without an installer, in dist/try
     npm run app      makes the installer, in dist
+
+None of these but the installer touches a Cosmo you have installed: they have data, a port and a name of their own. From the source the data is in the project's data folder.
+Don't try the installer out on a computer with a Cosmo in use: it takes the same place. GitHub does that with every push (`tools/try-installer.ps1`).
 
 ## Every day
 
@@ -228,9 +232,9 @@ Then type the playlist's length by hand, or enter a free YouTube Data API key in
     web/app/              the screens: today.js with schedule.js and add.js, focus.js, session.js, practice.js, syllabus.js, stats.js, settings.js; signs.js has the subjects' icons
     web/app/player.js     the video below the timer; watching.js tells from its progress bar what was really watched
     web/forest/           Memory Forest's renderer, unchanged
-    tools/icon.mjs        draws the app's icon
+    tools/icon.mjs        draws the app's icon; try-installer.ps1 installs, updates and removes Cosmo on GitHub's computers
     site/                 the page with the download, https://cosmo-gate.vercel.app; vercel.json says how Vercel serves it
-    .github/workflows/    release.yml: a tag such as v1.0.0 makes the installer on GitHub and puts it up for download
+    .github/workflows/    release.yml: every push is tested on GitHub's computers, installer included; a tag such as v1.0.0 also puts it up for download
     test/                 the tests
 
 ## Credits

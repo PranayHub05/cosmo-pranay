@@ -1,8 +1,11 @@
-# A tag such as v1.0.0 makes the installer from the code as it is there, and offers it for download.
-name: Release
+# Every push is tested here, on computers nobody works on: the program, and the installer from installing to removing.
+# A tag such as v1.0.0 also offers that installer for download.
+name: Test and release
 on:
   push:
+    branches: [main]
     tags: ['v*']
+    paths-ignore: ['site/**', 'vercel.json', '**.md']
 permissions:
   contents: write
 jobs:
@@ -17,7 +20,11 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run app
+      - name: Install it, use it, update it, remove it
+        shell: pwsh
+        run: tools/try-installer.ps1
       - name: Put it up for download
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

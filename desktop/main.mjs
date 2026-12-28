@@ -6,14 +6,16 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = path => fileURLToPath(new URL(path, import.meta.url)), ELSEWHERE = process.env.COSMO_DATA
-/** Started from the source, Cosmo keeps to the project's own data folder: trying something out never touches the data of the app you use. */
-const DATA = ELSEWHERE || (app.isPackaged ? app.getPath('userData') : here('../data'))
-const FILES = { data: DATA, copies: app.isPackaged && !ELSEWHERE ? join(app.getPath('documents'), 'Cosmo backups') : join(DATA, 'backups'), bank: app.isPackaged || ELSEWHERE ? join(DATA, 'questions.db') : here('../pyq/questions.db') }
+/** Only the Cosmo somebody installed works on their data. One started from the source, built to try something out (npm run app:try) or sent
+ *  elsewhere with COSMO_DATA shares nothing with it: not the data, the copies, the port, or the name Windows knows it by. */
+const INSTALLED = app.isPackaged && app.getName() === 'Cosmo' && !ELSEWHERE
+const DATA = ELSEWHERE || (app.isPackaged ? app.getPath('userData') : here('../data')), PORT = INSTALLED ? 4747 : 4830
+const FILES = { data: DATA, copies: INSTALLED ? join(app.getPath('documents'), 'Cosmo backups') : join(DATA, 'backups'), bank: app.isPackaged || ELSEWHERE ? join(DATA, 'questions.db') : here('../pyq/questions.db') }
 const PLACE = join(DATA, 'window.json'), ICON = here('icon.ico')
 
 mkdirSync(DATA, { recursive: true })
 app.setPath('userData', DATA); app.setPath('sessionData', join(DATA, 'browser')) // what the browser engine keeps for itself has a folder of its own
-app.setAppUserModelId('io.github.dan-gsh.cosmo') // Windows shows notifications only under the name the installer gave the shortcut
+app.setAppUserModelId(INSTALLED ? 'io.github.dan-gsh.cosmo' : 'io.github.dan-gsh.cosmo.try') // Windows shows notifications only under the name the installer gave the shortcut
 
 let window = null, program = null, url = null, closing = false, stopped = []
 
@@ -21,7 +23,7 @@ let window = null, program = null, url = null, closing = false, stopped = []
 
 function run() {
   program = utilityProcess.fork(here('program.mjs'), [], { serviceName: 'Cosmo' })
-  program.postMessage({ start: { ...FILES, port: url ? Number(new URL(url).port) : 4747 } })
+  program.postMessage({ start: { ...FILES, port: url ? Number(new URL(url).port) : PORT } })
   program.on('message', async m => {
     if (m.ready) { const moved = url !== m.ready; url = m.ready; if (!window) open(); else if (moved) window.loadURL(url) } // begun again, the page goes on by itself
     else if (m.failed) giveUp(`${m.failed}\n\nYour data: ${join(DATA, 'cosmo.db')}\nIts daily copies: ${FILES.copies}, or the folder you chose\n\nIf the file is damaged, give the latest copy its name and put it in its place.`)

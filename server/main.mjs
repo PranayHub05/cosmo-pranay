@@ -19,14 +19,14 @@ const HOST = '127.0.0.1', HOUR = 3_600_000
 /** Listens on this port, or on one of the next if another program has it. */
 const listen = (web, port, last = port + 10) => new Promise((done, fail) => {
   web.on('error', e => (e.code === 'EADDRINUSE' && port < last ? web.listen(++port, HOST) : fail(e)))
-  web.on('listening', () => done(port)); web.listen(port, HOST)
+  web.on('listening', () => done(web.address().port)); web.listen(port, HOST)
 })
 
 /**
- * `data` is the folder for everything Cosmo writes, `bank` the file with the questions, `copies` the folder for the daily copies until
+ * `port` is any free one unless you say so: 4747 is that of the installed app, and only the app may take it. `data` is the folder for everything Cosmo writes, `bank` the file with the questions, `copies` the folder for the daily copies until
  * you choose another. `desk` is what only the app can do: come to the front, open a folder, ask for one, open a link, wear the theme. A demo is a made-up year in memory.
  */
-export async function start({ data, bank, copies: folder = join(data, 'backups'), port = 4747, demo = false, desk = null }) {
+export async function start({ data, bank, copies: folder = join(data, 'backups'), port = 0, demo = false, desk = null }) {
   if (!demo) mkdirSync(data, { recursive: true })
   const file = join(data, 'cosmo.db'), db = openDb(demo ? ':memory:' : file), clock = { skew: 0 }, store = createStore(db, { clock: () => Date.now() + clock.skew }), weather = createWeather(store), questions = openBank(bank)
   if (demo) await (await import('./demo.mjs')).fillDemo(store, clock, questions) // the app is built without it
@@ -52,7 +52,7 @@ function openBrowser(url) {
 }
 
 if (import.meta.main) {
-  const demo = process.argv.includes('--demo'), port = Number(process.env.PORT) || (demo ? 4848 : 4747), here = path => fileURLToPath(new URL(path, import.meta.url)), data = process.env.COSMO_DATA || here('../data')
+  const demo = process.argv.includes('--demo'), port = Number(process.env.PORT) || (demo ? 4848 : 4810), here = path => fileURLToPath(new URL(path, import.meta.url)), data = process.env.COSMO_DATA || here('../data')
   const show = url => { if (process.argv.includes('--open')) openBrowser(url) }, running = `http://localhost:${port}/`
   // Two of them writing one data file would be asking for trouble: if Cosmo is running, show that one.
   if (await fetch(`${running}api/ping`, { signal: AbortSignal.timeout(1500) }).then(r => r.json()).then(b => b.app === 'cosmo').catch(() => false)) { console.log(`Cosmo is already running at ${running}`); show(running) } else {
