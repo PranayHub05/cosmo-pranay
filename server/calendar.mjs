@@ -22,6 +22,9 @@ export const LAST_STRETCH = 45
 /** What was reviewed less than this many days ago is left alone then. */
 const SETTLED = 7
 
+/** The topics of which the least will be left `on` a day, first. */
+const weakest = (list, recall, on) => { const left = new Map(list.map(t => [t, recall(t, on)])); return list.toSorted((a, b) => left.get(a) - left.get(b)) }
+
 /**
  * topic id -> its day. Each topic wants to come back on `due`. What is being learned gets its day at once; the rest
  * takes the room that is left, the most forgotten first, and what doesn't fit moves on to the next study day. New notes
@@ -33,10 +36,10 @@ export function turns(topics, { today, studyDays, room, done = 0, exam = null, r
   let waiting = topics.filter(t => t.due)
   for (let day = today, n = 0; waiting.length && n < 3650; day = addDays(day, 1), n++) {
     if (!studyDays[weekday(day)]) continue
-    const ready = waiting.filter(t => t.due <= day), left = Math.max(0, room - (day === today ? done : 0)), weakest = on => (a, b) => recall(a, on) - recall(b, on)
+    const ready = waiting.filter(t => t.due <= day), left = Math.max(0, room - (day === today ? done : 0))
     const go = ready.filter(t => t.learning)
-    go.push(...ready.filter(t => !t.learning).sort(weakest(day)).slice(0, left && Math.max(1, left - go.length)))
-    if (exam && day >= from && day < exam && go.length < left) go.push(...waiting.filter(t => t.due > day && t.lastDay && daysBetween(t.lastDay, day) >= SETTLED).sort(weakest(exam)).slice(0, left - go.length))
+    go.push(...weakest(ready.filter(t => !t.learning), recall, day).slice(0, left && Math.max(1, left - go.length)))
+    if (exam && day >= from && day < exam && go.length < left) go.push(...weakest(waiting.filter(t => t.due > day && t.lastDay && daysBetween(t.lastDay, day) >= SETTLED), recall, exam).slice(0, left - go.length))
     for (const t of go) out.set(t.id, day)
     if (go.length) waiting = waiting.filter(t => !out.has(t.id))
   }

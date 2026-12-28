@@ -233,14 +233,14 @@ export function createForest(store, weather) {
     const now = store.now(), day = dayOf(now, 0), cfg = config(), record = readRecord(store), rule = grow.ruleOf(cfg), goals = goalRows(), { environment } = chooseMood(cfg, now)
     const start = cfg.startOn && !cfg.keepEarlier ? daysBetween(cfg.startOn, record.today) : Infinity, first = Math.max(...record.days().keys())
     const planted = (days, from = Infinity) => grow.plant(rule, new Map([...days].filter(([d]) => d <= from).map(([d, x]) => [d, grow.measure(rule.unit, x)]))).days.size
-    const inForest = record.days(id => !goals.some(g => g.id === id && !g.in_forest)), trees = planted(inForest, start)
+    const inForest = record.days(id => !goals.some(g => g.id === id && !g.in_forest)), trees = planted(inForest, start), daysOf = record.daysByGoal()
     return {
       presets: PRESETS.filter(p => unlocked(p, day)).map(p => ({ key: p.key, label: p.label, note: p.note, look: p.look, until: p.season ? lastDayOf(p, day) : null })), today: ofTheDay(day, cfg.surpriseLeftOut).key,
       match: match(cfg)?.key ?? null, look: LOOK, environments: labels(ENVS), landscapes: labels(LANDSCAPES), landmarks: labels(LANDMARKS), weathers: WEATHERS, times: TIMES,
       colours: { ready: READY, sceneries: sceneryColours(day) }, here: { colours: COLOURS.keys[environment] ?? COLOURS.keys.natural, tile: lookOf({ ...cfg, tiles: 'scenery' }, environment, day).tile },
       tiles: Object.entries(TILES).filter(([k, t]) => tileOffered(k, day) && !t.follow).map(([key, t]) => ({ key, label: t.label, tip: t.tip, env: t.env ?? null, gaps: t.gaps !== false, smooth: t.smooth === true, radius: t.smoothRadius ?? 1.8, grow: t.smoothGrow ?? 0, script: hasScript(`heatmap/${key}.js`) })),
       starts: STARTS, nature: { levels: nature.LEVELS, numbers: nature.NUMBERS, own: Object.fromEntries(nature.LEVELS.map(l => [l, nature.ownRules(l)])) },
-      goals: goals.map(g => ({ id: g.id, title: g.title, kind: g.kind, status: g.status, in_forest: Boolean(g.in_forest), trees: planted(record.days(id => id === g.id)) })), trees, earlier: planted(inForest) - trees,
+      goals: goals.map(g => ({ id: g.id, title: g.title, kind: g.kind, status: g.status, in_forest: Boolean(g.in_forest), trees: planted(daysOf(g.id)) })), trees, earlier: planted(inForest) - trees,
       day: record.today, first: Number.isFinite(first) ? addDays(record.today, -first) : null, weather: weather.now(cfg), notFound: NOT_FOUND,
     }
   }

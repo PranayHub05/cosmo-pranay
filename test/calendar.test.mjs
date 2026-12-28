@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { capacity, turns } from '../server/calendar.mjs'
 import { createModel, describe as describeTopic } from '../server/memory.mjs'
-import { DAY_MS, addDays, dayOf, daysBetween, weekday } from '../server/days.mjs'
+import { DAY_MS, addDays, dayNumber, dayOf, daysBetween, isDay, isoOf, weekday } from '../server/days.mjs'
 
 const EVERY = Array(7).fill(true), TODAY = '2026-12-28' // a Monday
 const topic = (id, due, over = {}) => ({ id, due, learning: false, lastDay: '2026-12-01', left: id / 100, ...over }), recall = t => t.left
@@ -62,4 +62,18 @@ test('a year with three breaks of ten days: the syllabus gets done, and most of 
   assert.ok(mean > 0.87, `recall on exam day: ${mean}`)
   assert.ok(known.filter(r => r < 0.8).length < 20, `${known.filter(r => r < 0.8).length} weak`)
   assert.ok(most <= room + 3, `at most ${most} reviews in a day`)
+})
+
+test('days are what the calendar says, however often and in whatever order they are asked for', () => {
+  const numbers = Array.from({ length: 30_000 }, (_, i) => i * 7919 % 30_000 - 5_000) // 1956 to 2038, more than are kept
+  for (const n of [...numbers, ...numbers.slice(0, 100)]) {
+    const d = new Date(n * DAY_MS), iso = d.toISOString().slice(0, 10)
+    assert.ok(isoOf(n) === iso && dayNumber(iso) === n && weekday(iso) === d.getUTCDay(), iso)
+  }
+  assert.deepEqual([addDays('2028-02-28', 1), addDays('2027-02-28', 1), daysBetween('2027-12-31', '2028-12-31')], ['2028-02-29', '2027-03-01', 366])
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(['2028-02-29', '2027-02-29', '2027-13-01', 'today', null].map(isDay), [true, false, false, false, false])
+    assert.ok(Number.isNaN(dayNumber('today')) && Number.isNaN(weekday('today')))
+    assert.throws(() => isoOf(NaN), RangeError)
+  }
 })

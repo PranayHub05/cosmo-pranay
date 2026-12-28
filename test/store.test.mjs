@@ -298,3 +298,11 @@ test('the log of some days: sessions, and what comes up', () => {
   const later = store.log([['2026-12-01', '2026-12-20'], [due, due]])
   assert.deepEqual([later.sessions, later.due.map(d => [d.id, d.title, d.status, d.due])], [[], [[t.id, 'Deadlock', 'fresh', due]]])
 })
+
+test('each session comes with its own topics, also one from an older Cosmo with several', () => {
+  const { store, study } = open(at(28)), [a, b, c] = store.topics(), one = study(26, 30, { topic_id: b.id, rating: 7 }).id, two = study(27, 30, { topic_id: c.id }).id, none = study(27, 20).id
+  for (const [t, rating] of [[a.id, 4], [c.id, null]]) store.db.prepare('insert into session_topics(session_id, topic_id, rating) values (?, ?, ?)').run(one, t, rating)
+  const about = x => [x.id, x.topics.map(t => [t.id, t.rating])], first = [one, [[a.id, 4], [b.id, 7], [c.id, null]]]
+  assert.deepEqual(store.sessions({ from: '2026-12-26', to: '2026-12-27' }).map(about).sort((x, y) => x[0] - y[0]), [first, [two, [[c.id, null]]], [none, []]])
+  assert.deepEqual([about(store.session(one)), store.sessions({ from: '2026-12-27', to: '2026-12-27' }).length], [first, 2])
+})

@@ -8,7 +8,7 @@ const source = g => g && { id: g.id, kind: g.kind, title: g.title, url: g.url, s
 
 /** `again` are the PYQs that come back today: see practice.mjs. */
 export function agenda(store, again = null) {
-  const today = store.today(), s = store.settings(), every = store.topics(), topics = every.filter(t => !t.away && !t.paused), all = store.goals(), { usual, each } = store.room(), target = s.targetMinutes * 60
+  const today = store.today(), s = store.settings(), events = store.events(), every = store.topics(events), topics = every.filter(t => !t.away && !t.paused), all = store.goals(), { usual, each } = store.room(), target = s.targetMinutes * 60
   const topicOf = new Map(every.map(t => [t.id, t])), goalOf = new Map(all.map(g => [g.id, g])), did = store.sessions({ from: today, to: today })
   // `last` is the latest session for a pick: whether it was rated, and what to open to rate it still. `about` are the topics it was used for.
   const full = t => { const mine = did.filter(x => x.todo_id === t.id), [x] = mine; return { ...t, about: [...new Set(mine.toReversed().flatMap(x => x.topics.map(t => t.title)))], topic: brief(topicOf.get(t.topic_id)) ?? null, goal: source(goalOf.get(t.goal_id)) ?? null, last: x ? { id: x.id, rating: x.topics[0]?.rating ?? null, fresh: x.topics[0]?.fresh ?? false, amount: x.amount, correct: x.correct } : null } }
@@ -17,7 +17,7 @@ export function agenda(store, again = null) {
   const review = topics.filter(t => t.due === today).sort((a, b) => (b.status === 'learning') - (a.status === 'learning') || a.recall - b.recall).map(brief), open = new Set(review.map(t => t.id))
   const rated = new Map(did.toReversed().filter(x => x.kind === 'review' || x.topics[0]?.rating).flatMap(x => x.topics).map(t => [t.id, t.rating])), done = [...rated].filter(([id]) => !open.has(id)).map(([id, rating]) => ({ ...brief(topicOf.get(id)), rating }))
   // The notes to pick from come with their memory, the most forgotten first.
-  const still = review.filter(t => !picked.has(t.id)), memory = store.outlooks(still.map(t => t.id)), notes = still.map(t => ({ ...t, memory: memory.get(t.id) })).sort((a, b) => a.memory.recall - b.memory.recall), later = topics.filter(t => t.due > today && t.natural <= today).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : a.recall - b.recall)).map(brief)
+  const still = review.filter(t => !picked.has(t.id)), memory = store.outlooks(still.map(t => t.id), events), notes = still.map(t => ({ ...t, memory: memory.get(t.id) })).sort((a, b) => a.memory.recall - b.memory.recall), later = topics.filter(t => t.due > today && t.natural <= today).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : a.recall - b.recall)).map(brief)
   // Of the day you aim for, notes come first, but leave at least half of it to go on with lectures and books.
   const goals = all.filter(g => ['playlist', 'book'].includes(g.kind) && g.status === 'active' && g.start_day <= today && g.plan.remaining > 0), part = shares(goals, Math.max(target / 2, target - (review.length + done.length) * each - (again?.seconds ?? 0)))
   const left = kind => goals.filter(g => g.kind === kind && !going.has(g.id) && (g.plan.off || part.get(g.id) >= 60)), short = new Map(every.map(t => [t.subject_id, t.short || t.subject]))

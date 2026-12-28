@@ -148,3 +148,14 @@ test('a pick from today’s list says what the block is about, and you say which
   assert.throws(() => act('start', { todo_id: 999 }), /no longer on your list/)
   assert.throws(() => act('start', { todo_id: pick.id, topic_id: 9999 }), /no longer exists/)
 })
+
+test('a block is never about something that is gone', () => {
+  const { store, act, timer } = open(), [t, other] = store.topics(), { id } = store.addGoal({ kind: 'hours', title: 'Lab', total: 7200 })
+  act('start', { kind: 'study', topic_id: t.id, goal_id: id })
+  store.removeTopic(other.id)
+  assert.throws(() => act('set', { topic_id: other.id }), { message: 'That topic no longer exists.', status: 404 })
+  assert.throws(() => act('set', { topic_id: String(t.id) }), { message: 'That topic no longer exists.', status: 404 })
+  store.removeGoal(id)
+  assert.throws(() => act('set', { note: 'x' }), { message: 'That goal no longer exists.', status: 404 })
+  assert.deepEqual([timer.current().topic_id, act('set', { goal_id: null }).state.goal_id], [t.id, null])
+})
