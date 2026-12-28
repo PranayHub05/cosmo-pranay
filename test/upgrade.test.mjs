@@ -22,6 +22,8 @@ function withFile(version, work) {
   db.exec('pragma foreign_keys = off; pragma journal_mode = wal'); db.exec(sql(version)); db.close()
   try { return work({ dir, file, keep: join(dir, 'backups') }) } finally { rmSync(dir, { recursive: true, force: true }) }
 }
+// Files that are laid out the same have the same to lose: the newest of each kind will do.
+const kinds = [...new Map(released.map(v => [Number(/user_version ?= ?(\d+)/i.exec(sql(v))[1]), v])).values()]
 /** Everything in a file, table by table, and how new it is. */
 function all(file) {
   const db = new DatabaseSync(file, { readOnly: true })
@@ -55,6 +57,7 @@ for (const version of released) {
     assert.deepEqual([store.exportAll().sessions.length, store.exportAll().attempts.length, store.settings().targetMinutes, store.read('forest').environment], [tables.sessions.length, tables.attempts.length, 210, 'aurora'])
   })
 
+  if (!kinds.includes(version)) continue
   // Steps as later versions could bring them: a new table, a new column, one that is worked out from others, a table built anew.
   const LATER = ['create table later(id integer primary key, session_id integer references sessions(id)) strict; insert into later(session_id) select id from sessions', "alter table topics add column hue text not null default ''; update topics set hue = 'h' || id",
     "alter table marks rename to old_marks; create table marks(day text primary key, icon text not null, name text not null, kind text not null default 'day') strict; insert into marks(day, icon, name) select day, icon, name from old_marks; drop table old_marks", { sql: 'drop table later', changes: ['later'] }]
@@ -72,8 +75,6 @@ for (const version of released) {
   })
 }
 
-// Files that are laid out the same have the same to lose: the newest of each kind will do.
-const kinds = [...new Map(released.map(v => [Number(/user_version ?= ?(\d+)/i.exec(sql(v))[1]), v])).values()]
 for (const version of kinds) test(`what a step after ${version} changes without saying so is undone`, () => {
   const wrong = { "update topics set notes = ''": /topics\.notes/, 'update session_topics set rating = 3 where rating > 3': /session_topics\.rating/, 'update attempts set answer = null': /./, "update marks set name = 'x'": /marks\.name/, "update settings set value = '{}' where key = 'forest'": /settings\.forest/,
     "delete from settings where key = 'app'": /settings\.app/, 'delete from marks': /rows of marks/, 'delete from todos': /rows of todos/, 'drop table marks': /marks/, 'alter table goals drop column author': /goals\.author/, "alter table goals rename column author to writer": /goals\.author/, 'update sessions set focus_s = focus_s + 1': /sessions\.focus_s/ }

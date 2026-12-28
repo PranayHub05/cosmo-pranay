@@ -7,6 +7,8 @@ second number, corrections the third.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-29
+
 ### Changed
 
 - **Speed:** Today, Stats and the forest open faster, also after years of study, and the screens redraw only what changed. Thanks to PranayHub05.
@@ -104,7 +106,8 @@ The first version.
 - **The forest:** a tree for every day you study, animals for your streaks, and a calendar of the year.
 - **Your data:** plain files on your computer, with a copy for each of the last 14 days.
 
-[Unreleased]: https://github.com/dan-gsh/cosmo/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/dan-gsh/cosmo/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/dan-gsh/cosmo/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/dan-gsh/cosmo/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/dan-gsh/cosmo/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/dan-gsh/cosmo/compare/v1.0.0...v1.1.0
