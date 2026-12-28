@@ -7,6 +7,14 @@ second number, corrections the third.
 
 ## [Unreleased]
 
+### Added
+
+- **Repair:** if a version of Cosmo can’t open, it looks for a newer one and offers to install it.
+
+### Changed
+
+- **Your data:** after an update, Cosmo compares everything you had entered, value by value. If anything was changed by mistake, the update of the data is undone.
+
 ## [1.1.1] - 2026-12-28
 
 ### Added

@@ -57,7 +57,7 @@ for (const version of released) {
 
   // Steps as later versions could bring them: a new table, a new column, one that is worked out from others, a table built anew.
   const LATER = ['create table later(id integer primary key, session_id integer references sessions(id)) strict; insert into later(session_id) select id from sessions', "alter table topics add column hue text not null default ''; update topics set hue = 'h' || id",
-    "alter table marks rename to old_marks; create table marks(day text primary key, icon text not null, name text not null, kind text not null default 'day') strict; insert into marks(day, icon, name) select day, icon, name from old_marks; drop table old_marks", 'drop table later'].map(s => `${s};`)
+    "alter table marks rename to old_marks; create table marks(day text primary key, icon text not null, name text not null, kind text not null default 'day') strict; insert into marks(day, icon, name) select day, icon, name from old_marks; drop table old_marks", { sql: 'drop table later', changes: ['later'] }]
   test(`from ${version} many versions ahead is the same as one after the other`, () => {
     const steps = [...MIGRATIONS, ...LATER], jump = withFile(version, ({ file, keep }) => { openDb(file, { keep, steps }).close(); assert.equal(before(keep).length, 1); return all(file) })
     const walk = withFile(version, ({ file }) => { for (let upTo = all(file).version + 1; upTo <= steps.length; upTo++) openDb(file, { steps, upTo }).close(); return all(file) })
@@ -71,6 +71,22 @@ for (const version of released) {
     })
   })
 }
+
+for (const version of released) test(`what a step after ${version} changes without saying so is undone`, () => {
+  const wrong = { "update topics set notes = ''": /topics\.notes/, 'update session_topics set rating = 3 where rating > 3': /session_topics\.rating/, 'update attempts set answer = null': /./, "update marks set name = 'x'": /marks\.name/, "update settings set value = '{}' where key = 'forest'": /settings\.forest/,
+    "delete from settings where key = 'app'": /settings\.app/, 'delete from marks': /rows of marks/, 'delete from todos': /rows of todos/, 'drop table marks': /marks/, 'alter table goals drop column author': /goals\.author/, "alter table goals rename column author to writer": /goals\.author/, 'update sessions set focus_s = focus_s + 1': /sessions\.focus_s/ }
+  for (const [sql, why] of Object.entries(wrong)) withFile(version, ({ file, keep }) => {
+    if (sql.includes('topics set notes')) { const db = new DatabaseSync(file); db.exec("update topics set notes = 'mine' where id = 1"); db.close() }
+    const old = all(file); assert.throws(() => openDb(file, { keep, steps: [...MIGRATIONS, sql] }), e => why.test(e.message) && e.message.includes('as it was before'), sql); assert.deepEqual(all(file), old, sql)
+  })
+})
+
+test('a step may change what it names, and nothing beside it', () => withFile(released[0], ({ file, keep }) => {
+  const open = step => openDb(file, { keep, steps: [...MIGRATIONS, step] }), sql = "update marks set name = 'x', icon = 'y'"; assert.throws(() => open({ sql, changes: ['marks.name'] }), /not as it was: marks\.icon/)
+  assert.throws(() => open({ sql: "update settings set value = '{}' where key in ('app', 'forest')", changes: ['settings.forest'] }), /not as it was: settings\.app/)
+  assert.throws(() => open({ sql: 'delete from sessions', changes: ['sessions', 'session_topics', 'watched', 'attempts'] }), /leads nowhere|fewer/, 'the record itself never gets less')
+  const db = open({ sql, changes: ['marks.name', 'marks.icon'] }); assert.equal(db.prepare('select name from marks').get().name, 'x'); assert.equal(db.prepare('select count(*) n from temp.sqlite_master').get().n, 0, 'nothing is left lying about'); db.close()
+}))
 
 test('without a copy nothing is changed', () => withFile(released[0], ({ dir, file }) => {
   const old = all(file), taken = join(dir, 'backups'); writeFileSync(taken, 'a file where the folder should be')

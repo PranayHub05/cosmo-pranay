@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { seedSyllabus } from './syllabus.mjs'
 
-// Each entry upgrades the file by one version, and never changes once released.
+// Each entry upgrades the file by one version, and never changes once released. It may add what it likes, but whatever is there already has to stay as it is: that is
+// compared afterwards. One that changes something on purpose is { sql, changes } and names it: 'marks.name' for a column, 'settings.forest' for a setting, 'marks' for a table.
 export const MIGRATIONS = [
   `
   create table settings(key text primary key, value text not null) strict;
@@ -180,12 +181,39 @@ function recordOf(db) {
   return { sessions: n('sessions'), 'seconds of study': n('sessions', 'sum(focus_s)'), ratings: n('session_topics where rating is not null'), tries: n('attempts'), tests: n('tests'), topics: n('topics'), 'books and playlists': n('goals') }
 }
 
+/** The first Cosmo that others got had taken so many steps. Those before it changed as they liked. */
+const FIRST_RELEASED = 5
+const quoted = name => `"${name.replaceAll('"', '""')}"`
+const columnsOf = (db, table) => db.prepare('select name, pk from pragma_table_info(?, ?)').all(table, 'main')
+
+/** Sets aside what is in the file. The answer compares it with what is there later, and names the first things that are gone or have another value. New rows, columns and tables are welcome. */
+function remember(db) {
+  const tables = db.prepare("select name from main.sqlite_master where type = 'table' and name not like 'sqlite_%'").all().map(({ name }, i) => ({ name, columns: columnsOf(db, name), aside: `temp.was_${i}` }))
+  for (const t of tables) db.exec(`create temp table ${t.aside.slice(5)} as select * from main.${quoted(t.name)}`)
+  return {
+    lost(changes) {
+      const may = new Set(changes), out = [], count = sql => db.prepare(`select count(*) n from ${sql}`).get().n
+      for (const { name, columns, aside } of tables) {
+        if (may.has(name)) continue
+        const now = new Set(columnsOf(db, name).map(c => c.name)), key = columns.filter(c => c.pk).map(c => c.name)
+        if (!now.size || key.some(k => !now.has(k))) { out.push(name); continue }
+        const both = `${aside} w left join main.${quoted(name)} n on ${key.map(k => `w.${quoted(k)} = n.${quoted(k)}`).join(' and ')}`, gone = `n.${quoted(key[0])} is null`
+        if (name === 'settings') { for (const s of db.prepare(`select w.key from ${both} where ${gone} or w.value is not n.value`).all()) if (!may.has(`settings.${s.key}`)) out.push(`settings.${s.key}`); continue }
+        if (count(`${both} where ${gone}`)) out.push(`rows of ${name}`)
+        for (const c of columns) if (!c.pk && !may.has(`${name}.${c.name}`) && (!now.has(c.name) || count(`${both} where not (${gone}) and w.${quoted(c.name)} is not n.${quoted(c.name)}`))) out.push(`${name}.${c.name}`)
+      }
+      return out
+    },
+    forget() { for (const t of tables) db.exec(`drop table ${t.aside}`) },
+  }
+}
+
 /** The copies made before an update that are kept, the latest ones. */
 const UPDATE_COPIES_KEPT = 5
 
 /**
  * Every step a data file has missed, in order, however many versions it is behind. A copy goes into the folder `keep` first. It is all or nothing: if a step
- * fails, or something of the record were missing afterwards, the file stays as it was. `steps` is only another list in the tests.
+ * fails, or something were missing or different afterwards that no step had named, the file stays as it was. `steps` is only another list in the tests.
  */
 export function bringUpToDate(db, { keep = null, steps = MIGRATIONS, upTo = steps.length } = {}) {
   const from = db.prepare('pragma user_version').get().user_version, copy = keep && from > 0 && from < upTo ? join(keep, `before-update-${new Date().toISOString().replace(/[:.]/g, '-')}.db`) : null
@@ -195,10 +223,17 @@ export function bringUpToDate(db, { keep = null, steps = MIGRATIONS, upTo = step
   const before = recordOf(db)
   try {
     transaction(db, () => {
-      for (let v = from; v < upTo; v++) { db.exec(steps[v]); if (v === 0) seedSyllabus(db) }
+      let was = null; const changes = []
+      for (let v = from; v < upTo; v++) {
+        if (from > 0 && !was && v >= FIRST_RELEASED) was = remember(db)
+        db.exec(steps[v].sql ?? steps[v]); changes.push(...steps[v].changes ?? []); if (v === 0) seedSyllabus(db)
+      }
       if (db.prepare('pragma foreign_key_check').all().length) throw new Error('something in it leads nowhere')
       const after = recordOf(db), less = Object.keys(before).filter(k => after[k] < before[k])
       if (less.length) throw new Error(`fewer ${less.join(' and ')} than before`)
+      const lost = was?.lost(changes) ?? []
+      if (lost.length) throw new Error(`not as it was: ${lost.slice(0, 5).join(', ')}`)
+      was?.forget()
       db.exec(`pragma user_version = ${upTo}`)
     })
   } catch (e) { throw new Error(`Your data could not be brought up to date (${e.message}). It is as it was before.${copy ? ` There is a copy too: ${copy}` : ''}`, { cause: e }) }

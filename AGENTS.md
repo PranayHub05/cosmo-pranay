@@ -54,6 +54,9 @@ People skip versions: somebody with 1.1 may get 2.5 next. Their data takes every
 
 - Anything new or different in the data file is a new step at the end of `MIGRATIONS`. It turns what is there into what the new Cosmo expects, for a file that is full. Never rely on
   a file being new, and never throw away what a student entered.
+- A step may add whatever it likes. Whatever is there already is compared afterwards, value by value, and if anything differs the update is undone. A step that restructures on
+  purpose is `{ sql, changes: ['marks.name'] }` and names all it changes. It needs a test that shows old values from `test/data` and what they became.
+- What is replaced or removed stays beside the new form for one version, and is deleted in a later one.
 - `test/data` has a made-up data file of every version that was released, and `test/upgrade.test.mjs` takes each of them to today. Those tests pass, or the change isn't done.
 - A setting that is new gets a default in `server/settings.mjs`. One that changes its meaning gets a new name.
 - `name`, `appId`, `productName`, `publish` and `nsis` in `package.json` stay as they are, and so does the project's address on GitHub. Every Cosmo out there looks for updates there.

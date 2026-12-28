@@ -261,7 +261,7 @@ test('a session can be changed without dragging along what no longer fits', () =
 // Changed something? Undo it, and add a new step at the end of MIGRATIONS. A new step gets its line here.
 const STEPS = ['fcdf37ea86b06340', '722f1a9f21c4da5f', 'e11a79c12c4e721a', 'adcecce4ffd57cf9', '9ff002cc5b01297c', '88ae2b5fa2c822c2']
 test('the steps that bring a data file up to date never change', () => {
-  assert.deepEqual(MIGRATIONS.map(step => createHash('sha256').update(step).digest('hex').slice(0, 16)), STEPS)
+  assert.deepEqual(MIGRATIONS.map(step => createHash('sha256').update(step.sql ? JSON.stringify(step) : step).digest('hex').slice(0, 16)), STEPS)
 })
 
 test('a file from the first version is upgraded with its history', () => {

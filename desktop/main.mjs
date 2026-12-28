@@ -20,7 +20,7 @@ mkdirSync(DATA, { recursive: true })
 app.setPath('userData', DATA); app.setPath('sessionData', join(DATA, 'browser')) // what the browser engine keeps for itself has a folder of its own
 app.setAppUserModelId(INSTALLED ? 'io.github.dan-gsh.cosmo' : 'io.github.dan-gsh.cosmo.try') // Windows shows notifications only under the name the installer gave the shortcut
 
-let window = null, program = null, url = null, closing = false, stopped = []
+let window = null, program = null, url = null, closing = false, lost = false, stopped = []
 /** Newer versions, and whether Cosmo opens again once it has closed. It isn't the time to install any while a block or a test is running, or when Windows itself is shutting down. */
 let updates = null, again = false, busy = false, ending = false, late = null
 
@@ -44,6 +44,7 @@ function run() {
     else if (m.pick) answer(m, { title: 'GATE Overflow’s three books', buttonLabel: 'Read them', filters: [{ name: 'PDF', extensions: ['pdf'] }], properties: ['openFile', 'multiSelections'] }, files => files)
   })
   program.on('exit', () => {
+    if (lost) return
     clearTimeout(late)
     // The data file is closed now. A version that is ready is installed after this; if that doesn't even begin, Cosmo closes all the same.
     if (closing) return !ending && !busy && updates?.install(again) ? setTimeout(() => app.exit(0), 5000) : leave()
@@ -53,7 +54,22 @@ function run() {
   })
 }
 async function answer({ n }, question, from) { const { canceled, filePaths } = await dialog.showOpenDialog(window, question); program.postMessage({ n, answer: canceled ? null : from(filePaths) }) }
-function giveUp(why) { closing = true; dialog.showErrorBox('Cosmo can’t go on', why); app.exit(1) }
+
+const PAGE = 'https://github.com/dan-gsh/cosmo/releases/latest'
+/** Cosmo can't open. A newer version may be the repair, so it looks for one first; nobody else could tell this Cosmo. It asks, as the switch for updates is in the data it can't read. */
+async function giveUp(why) {
+  if (lost) return
+  lost = closing = true; program.kill() // lets go of the data file, should it have it open
+  const ask = (message, detail, buttons) => dialog.showMessageBox({ type: 'error', title: 'Cosmo', message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1, noLink: true }).then(r => r.response), name = `Cosmo ${app.getVersion()} can’t go on`
+  const page = async more => { if (await ask(name, `${more}${why}`, ['Open the download page', 'Close']) === 0) await shell.openExternal(PAGE); app.exit(1) }
+  const version = await updates?.newer()
+  if (!version) return page('')
+  if (await ask(name, `Version ${version} is out, and may put this right. Installing it leaves your data as it is.\n\n${why}`, ['Install it', 'Close'])) return app.exit(1)
+  const wait = new BrowserWindow({ width: 380, height: 110, useContentSize: true, resizable: false, minimizable: false, maximizable: false, closable: false, icon: ICON, title: 'Cosmo' }); wait.setMenuBarVisibility(false)
+  wait.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<title>Cosmo</title><meta name="color-scheme" content="light dark"><body style="font:16px 'Segoe UI';display:grid;place-content:center;gap:12px;height:90vh;margin:0">Getting Cosmo ${version}<progress style="width:300px"></progress>`)}`)
+  try { await updates.fetch(part => { if (!wait.isDestroyed()) wait.webContents.executeJavaScript(`document.querySelector('progress').value = ${Number(part)}`).catch(() => {}) }) } catch { wait.destroy(); return page('The newer version could not be fetched. You can download it yourself.\n\n') }
+  updates.install(true); setTimeout(() => app.exit(0), 5000)
+}
 
 /** The page has said its last words by now, such as how far a video was. A moment for them to arrive, and the data file is closed. */
 function close() {
@@ -122,13 +138,13 @@ const KEYS = [{ role: 'zoomIn' }, { role: 'zoomIn', accelerator: 'CommandOrContr
 if (!app.requestSingleInstanceLock()) app.exit(0) // it is open already
 else {
   app.on('second-instance', () => (closing ? again = true : front()))
-  app.on('window-all-closed', close)
+  app.on('window-all-closed', () => { if (!lost) close() })
   // Not awaited here: Electron is only ready once this file has been read to its end.
   app.whenReady().then(() => {
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Cosmo', submenu: KEYS }]))
     session.defaultSession.setPermissionRequestHandler((_, what, say) => say(MAY.has(what)))
     session.defaultSession.setPermissionCheckHandler((_, what) => MAY.has(what))
-    if (UPDATES) updates = createUpdates({ tell: update => program.postMessage({ update }), log: text => program.postMessage({ log: text }) })
+    if (UPDATES) updates = createUpdates({ tell: update => { if (!lost) program.postMessage({ update }) }, log: text => { if (!lost) program.postMessage({ log: text }) } })
     run()
   })
 }

@@ -234,6 +234,7 @@ can open, and an exported file is JSON.
 If something goes wrong, `cosmo.log` in the first folder says what.
 
 Before a new version changes the data file, Cosmo puts a copy of it in `AppData\Roaming\Cosmo\backups`, as `before-update-…`. The change goes through completely, or the file stays as it was.
+Afterwards everything that was in it before is compared, value by value. If Cosmo can't open at all, it looks for a newer version and offers to install it.
 
 Cosmo goes online only to read a playlist you add and to play its videos (YouTube), to get the questions (GitHub, where GATE Overflow keeps its books), to look for a newer version of
 itself a few times a day (GitHub), and for live weather

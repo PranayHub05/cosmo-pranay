@@ -74,4 +74,36 @@ Close-Cosmo; foreach ($i in 1..90) { if ((Test-Path "$app\Cosmo.exe") -and (Get-
 Check 'closing it was enough: now it is 99.0.0' ((Open-Cosmo).version -eq '99.0.0')
 Check 'with everything in it' ((Sessions) -eq 2)
 Stop-Process $server; Close-Cosmo; Remove-Cosmo
+
+# ---- a Cosmo that can't open its data any more finds the version that repairs it, asks, and installs it
+Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public static class Message {
+  delegate bool F(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(F f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, F f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  /// The buttons of the message boxes of these programs. The one called `press` is pressed.
+  public static List<string> Buttons(int[] ids, string press) {
+    var o = new List<string>();
+    EnumWindows((w, a) => { uint p; GetWindowThreadProcessId(w, out p); var c = new StringBuilder(100); GetClassName(w, c, 100); if (c.ToString() != "#32770" || Array.IndexOf(ids, (int)p) < 0) return true;
+      EnumChildWindows(w, (h, b) => { var k = new StringBuilder(100); GetClassName(h, k, 100); var t = new StringBuilder(200); GetWindowText(h, t, 200); if (k.ToString() == "Button" && t.Length > 0) { o.Add(t.ToString()); if (t.ToString().Replace("&", "") == press) PostMessage(h, 0xF5, IntPtr.Zero, IntPtr.Zero); } return true; }, IntPtr.Zero); return true; }, IntPtr.Zero);
+    return o; } }
+'@
+function Press($button) { foreach ($i in 1..120) { if ([Message]::Buttons([int[]]@(Get-Process Cosmo -ErrorAction SilentlyContinue | ForEach-Object Id), $button) -contains $button) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
+function Mark($steps) { node -e "const d = new (require('node:sqlite').DatabaseSync)(process.argv[1]); console.log(d.prepare('pragma user_version').get().user_version); if (process.argv[2]) d.exec('pragma user_version = ' + Number(process.argv[2])); d.close()" "$data\cosmo.db" $steps }
+
+Start-Over; Install; Open-Cosmo | Out-Null; Study; Close-Cosmo
+$steps = Mark 999; $server = Feed "$dist\far"; Start-Process "$app\Cosmo.exe"
+Check 'a Cosmo that cannot open offers the newer version' (Press 'Install it')
+foreach ($i in 1..120) { if ((Test-Path "$app\Cosmo.exe") -and (Get-Item "$app\Cosmo.exe").VersionInfo.ProductVersion -like '99.0.0*' -and -not (Get-Process Cosmo-Setup* -ErrorAction SilentlyContinue)) { break }; Start-Sleep 1 }
+Check 'and it opens again after that, without a still newer one to offer' (Press 'Close')
+foreach ($i in 1..20) { if (-not (Get-Process Cosmo -ErrorAction SilentlyContinue)) { break }; Start-Sleep 1 }
+Mark $steps | Out-Null
+Check 'it is 99.0.0 now' ((Open-Cosmo).version -eq '99.0.0')
+Check 'with everything in it' ((Sessions) -eq 2)
+Stop-Process $server; Close-Cosmo; Remove-Cosmo
 exit 0 # whatever went wrong has thrown; taskkill also grumbles when all is well
