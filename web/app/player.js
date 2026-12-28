@@ -108,7 +108,7 @@ function connect(place, on, show) {
 }
 
 function Video({ goal, atZero }) {
-  const place = useRef(), on = useRef({ finished: new Set() }).current, { state } = timer.use(), [shown, show] = useState({ id: state.video.item_id, why: null })
+  const place = useRef(), on = useRef({ finished: new Set() }).current, state = timer.part(t => t.state), [shown, show] = useState({ id: state.video.item_id, why: null })
   const items = goal.items.filter(v => v.ref), i = items.findIndex(v => v.id === shown.id), video = items[i] ?? on.video, { why } = shown
   /** The next in line that isn't finished: after this one, or else from the start. */
   const next = [...items.slice(i + 1), ...items.slice(0, Math.max(i, 0))].find(v => !v.done && !on.finished.has(v.id))
@@ -135,7 +135,7 @@ function useOnlyOne(wanted) {
 }
 
 export function Player() {
-  const [screen = ''] = useRoute(), { state } = timer.use(), on = state?.phase === 'focus' && Boolean(state.video), mine = useOnlyOne(on), goal = useData(on ? `/goals/${state.goal_id}` : null).data, settings = useData('/today').data?.settings
+  const [screen = ''] = useRoute(), state = timer.part(t => t.state), on = state?.phase === 'focus' && Boolean(state.video), mine = useOnlyOne(on), goal = useData(on ? `/goals/${state.goal_id}` : null).data, settings = useData('/today').data?.settings
   if (!on || !settings || goal?.id !== state.goal_id || !goal.items.some(v => v.id === state.video.item_id)) return null
   if (!mine) return mine === false && screen === '' ? html`<section class="player"><p class="faint">The video is in another window of Cosmo.</p></section>` : null
   return html`<section class=${classes('player', screen !== '' && 'corner')} aria-label="Video"><${Video} key=${state.goal_id} goal=${goal} atZero=${settings.atZero} /></section>`

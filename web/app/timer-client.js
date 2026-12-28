@@ -68,7 +68,8 @@ function tick() {
   const was = timer.get()
   if (Math.ceil(left / 1000) !== Math.ceil(was.left / 1000) || (state?.pausedAt && now - was.now >= 1000)) timer.set({ state, left, elapsed, now })
   const shown = timer.get().left // the title changes with the clock on the page, not half a second before it
-  document.title = state ? `${state.pausedAt ? 'Paused' : shown < 0 ? '+' + clock(-shown) : clock(shown)} · ${state.phase === 'break' ? 'Break' : 'Focus'} · Cosmo` : 'Cosmo'
+  const title = state ? `${state.pausedAt ? 'Paused' : shown < 0 ? '+' + clock(-shown) : clock(shown)} · ${state.phase === 'break' ? 'Break' : 'Focus'} · Cosmo` : 'Cosmo'
+  if (document.title !== title) document.title = title
   const sound = prefs && speaks && state?.phase === 'focus' && !state.pausedAt ? prefs.noise : 'off'
   if (sound !== 'off' || playing) { playing = sound !== 'off'; noise(sound, prefs?.noiseVolume ?? 0) }
   if (!speaks || !state || !prefs || busy) return

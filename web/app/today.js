@@ -78,7 +78,7 @@ function News({ ready, updated }) {
 }
 
 export function Today() {
-  const { data: day } = useData('/today'), { state } = timer.use(), now = writing.use(), { list, drag } = useOrder(day?.list ?? [])
+  const { data: day } = useData('/today'), state = timer.part(t => t.state), now = writing.use(), { list, drag } = useOrder(day?.list ?? [])
   const keys = useRef()
   keys.current = e => {
     if (state || now) return

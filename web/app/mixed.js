@@ -55,7 +55,7 @@ function Running({ t, onOver }) {
   useEffect(() => {
     let last = performance.now(), n = 0
     const tick = setInterval(() => {
-      const at = performance.now(); if (!document.hidden) spent.current[now.current.i] += Math.min(at - last, 2000); last = at; setLeft(until.current - Date.now())
+      const at = performance.now(); if (!document.hidden) spent.current[now.current.i] += Math.min(at - last, 2000); last = at; setLeft(Math.round((until.current - Date.now()) / 1000) * 1000)
       if (Date.now() >= until.current) end(); else if (++n % 12 === 0 && unsaved.current.size) save()
     }, 250)
     // The window closes. A beacon still arrives when the page is gone.
@@ -65,7 +65,7 @@ function Running({ t, onOver }) {
   }, [])
   const q = qs[i], to = k => { if (k >= 0 && k < qs.length) { send(i); setI(k); scrollTo(0, 0) } }, open = said.filter(x => !x.trim()).length
   const say = x => { const next = said.with(i, x); setSaid(next); now.current.said = next; clearTimeout(soon.current); if (q.type === 'number') soon.current = setTimeout(send, 400, i); else send(i) }
-  const hand = async () => { if (await ask('Hand in the test?', { yes: 'Hand in', no: 'Go on', text: open ? `${open} question${open === 1 ? ' has' : 's have'} no answer yet.` : `There ${left < 90_000 ? 'is a minute' : `are ${duration(left / 1000)}`} left.` })) end() }
+  const hand = async () => { const left = until.current - Date.now(); if (await ask('Hand in the test?', { yes: 'Hand in', no: 'Go on', text: open ? `${open} question${open === 1 ? ' has' : 's have'} no answer yet.` : `There ${left < 90_000 ? 'is a minute' : `are ${duration(left / 1000)}`} left.` })) end() }
   const keys = useRef(); keys.current = e => {
     const letter = q.gone ? null : letterOf(q, e.key)
     if (letter) say(choosing(q, said[i], letter, true)); else if (e.key === 'ArrowRight' || (e.key === 'Enter' && !e.target.closest?.('a, button:not(.option)'))) to(i + 1); else if (e.key === 'ArrowLeft') to(i - 1); else return
