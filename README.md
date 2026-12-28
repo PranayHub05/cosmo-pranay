@@ -117,7 +117,8 @@ It goes online only for your YouTube playlists, to get the questions once, to lo
 
 1. **[Download it](https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo-Setup.exe)** (118 MB) and double-click the file.
 2. Windows doesn’t know Cosmo yet and will warn you. Choose **More info**, then **Run anyway**.
-3. Cosmo opens. Pick your first topic.
+3. Accept the [terms and conditions](https://cosmo-gate.vercel.app/terms), and choose the folder and the shortcuts.
+4. Cosmo opens. Pick your first topic.
 
 [INSTALL.md](INSTALL.md) has the rest: every screen in detail, the keys, where your data is, and how to build Cosmo yourself.
 

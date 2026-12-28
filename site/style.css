@@ -70,6 +70,10 @@ h2 i { display: grid; flex: none; place-items: center; width: 30px; height: 30px
 
 footer { display: grid; justify-items: center; gap: 10px; max-width: 640px; margin: 0 auto; padding: 48px 0 56px; text-align: center; text-wrap: balance; } .small { color: var(--ink-2); font-size: 14px; }
 
+/* The terms and conditions are a page to read. */
+.brand a { display: inherit; align-items: inherit; gap: inherit; color: inherit; text-decoration: none; }
+.terms { max-width: 640px; margin: 0 auto; } .terms h2 { margin: 32px 0 6px; } .terms h2:first-child { margin-top: 0; } .terms ul { margin: 8px 0 0; padding-left: 22px; } .terms li + li { margin-top: 4px; }
+
 /* Without room beside the screen each label stands above its part, and the arrow points down. */
 @media (max-width: 1263px) {
   .loop { --screen: min(600px, 100%); justify-content: center; grid-template-columns: var(--screen); gap: 26px; } .loop > li { display: block; }
