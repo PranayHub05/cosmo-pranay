@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -254,6 +255,13 @@ test('a session can be changed without dragging along what no longer fits', () =
   assert.deepEqual([row().amount, row().ended_at - row().started_at], [3600, 1800e3])
   store.saveSession({ started_at: at(26, 15) }, s.id)
   assert.deepEqual([row().day, row().ended_at], ['2026-12-26', at(26, 15, 30)])
+})
+
+// Everyone's study record goes through these steps when Cosmo is updated, and nobody's goes through one twice. So what a step does is fixed for good.
+// Changed something? Undo it, and add a new step at the end of MIGRATIONS. A new step gets its line here.
+const STEPS = ['fcdf37ea86b06340', '722f1a9f21c4da5f', 'e11a79c12c4e721a', 'adcecce4ffd57cf9', '9ff002cc5b01297c']
+test('the steps that bring a data file up to date never change', () => {
+  assert.deepEqual(MIGRATIONS.map(step => createHash('sha256').update(step).digest('hex').slice(0, 16)), STEPS)
 })
 
 test('a file from the first version is upgraded with its history', () => {

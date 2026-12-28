@@ -8,9 +8,12 @@ Cosmo is an app for Windows 10 and 11. **[Download it](https://github.com/dan-gs
 opens Cosmo, and puts it in the start menu. Windows doesn't know Cosmo yet and will warn you: choose **More info**, then **Run anyway**.
 A newer installer goes over the old one. Your data stays, also when you uninstall Cosmo.
 
+**To propose a change:** press **Fork** on GitHub to get your own copy, let your Claude make the change there, and open a pull request. It reads [AGENTS.md](AGENTS.md)
+by itself, with all it has to know. Before the next change press **Sync fork**.
+
 To work on Cosmo or to make the installer yourself you need [Node.js](https://nodejs.org) 24 or newer. In a terminal:
 
-    npm install
+    npm ci
     npm start        the app from the source
     npm run demo     a made-up year of study to look around in, in your browser
     npm test
@@ -243,8 +246,9 @@ Then type the playlist's length by hand, or enter a free YouTube Data API key in
     tools/icon.mjs        draws the app's icon; try-installer.ps1 installs, updates and removes Cosmo on GitHub's computers
     site/                 the page with the download, https://cosmo-gate.vercel.app; vercel.json says how Vercel serves it
     docs/                 the pictures in the README
+    AGENTS.md             the rules for changing Cosmo, for people and their AI agents
     CHANGELOG.md          what is new in each version; tools/changes.mjs gives a release its part of it
-    .github/workflows/    release.yml: a push that changes the app is tested on GitHub's computers, installer included; a tag such as v1.0.0 also puts it up for download
+    .github/workflows/    release.yml: pull requests and pushes that change the app are tested on GitHub's computers, installer included; a tag such as v1.0.0 also puts it up for download
     test/                 the tests
 
 ## Credits
