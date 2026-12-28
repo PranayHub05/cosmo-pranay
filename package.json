@@ -7,6 +7,8 @@
   "description": "Study tracker for GATE Computer Science: a long-focus clock, FSRS reviews, previous-year questions, and a forest that grows as you study.",
   "author": "dan-gsh",
   "license": "AGPL-3.0-or-later",
+  "homepage": "https://cosmo-gate.vercel.app",
+  "repository": "github:dan-gsh/cosmo",
   "main": "desktop/main.mjs",
   "engines": {
     "node": ">=24"
@@ -52,7 +54,7 @@
       "icon": "desktop/icon.ico"
     },
     "nsis": {
-      "artifactName": "Cosmo-Setup-${version}.${ext}",
+      "artifactName": "Cosmo-Setup.${ext}",
       "oneClick": true,
       "perMachine": false,
       "deleteAppDataOnUninstall": false

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmo, a study tracker for GATE CS</title>
+<meta name="description" content="Pick a topic, study it, and see it again before you forget it. A free app for Windows. Everything you enter stays on your computer.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f4f7f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11140f" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cosmo-gate.vercel.app/">
+<meta property="og:title" content="Cosmo, a study tracker for GATE CS">
+<meta property="og:description" content="Pick a topic, study it, and see it again before you forget it. A free app for Windows.">
+<meta property="og:image" content="https://cosmo-gate.vercel.app/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <p class="brand"><img src="/icon.svg" alt="" width="40" height="40">Cosmo</p>
+  <h1>A study tracker for GATE CS</h1>
+  <p class="lead">Pick a topic, study it, and see it again before you forget it.</p>
+  <a class="download" href="https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo-Setup.exe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>Download for Windows</a>
+  <p class="note">Free · 118 MB · Windows 10 or 11</p>
+  <p class="note">Windows doesn’t know Cosmo yet and will warn you: choose <b>More info</b>, then <b>Run anyway</b>.</p>
+</header>
+
+<main>
+  <!-- One screen of Cosmo with the four things you do on it. The labels are the text of this page, the screen is only a picture of the app. -->
+  <ol class="loop">
+    <li class="left one">
+      <div class="label"><h2><i>1</i>Pick what to study</h2><p>Notes, a lecture, a book, or previous years’ questions.</p></div>
+      <div class="part" aria-hidden="true">
+        <div class="top"><img src="/icon.svg" alt="" width="16" height="16">Cosmo<span></span></div>
+        <div class="row"><b class="go lit"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></b><p><b>Memory management</b><small>Operating System · 90% remembered</small></p><em class="notes">Notes</em></div>
+        <div class="row"><b class="go"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></b><p><b>Computer Networks, lectures</b><small>45 min today, video 13 of 135</small></p><em>Lecture</em></div>
+        <div class="row"><b class="go"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10-6.5z"/></svg></b><p><b>Deadlock</b><small>Operating System</small></p><em class="pyqs">PYQs</em></div>
+        <svg class="arrow" viewBox="0 0 110 60"><path d="M4 44C34 50 62 40 92 22M78 20l15 1-5 14"/></svg>
+      </div>
+    </li>
+    <li class="right two">
+      <div class="label"><h2><i>2</i>Study until the bell</h2><p>90 minutes, then a short break. Lectures from YouTube play in Cosmo.</p></div>
+      <div class="part" aria-hidden="true">
+        <div class="clock"><p><b>Memory management</b><span class="time">1:12:40</span></p><div><span class="btn main">Pause</span><span class="btn lit">Stop</span></div></div>
+        <div class="bar"><i></i></div>
+        <svg class="arrow" viewBox="0 0 110 60"><path d="M106 14C78 8 48 16 18 34M23 20L17 35l16 1"/></svg>
+      </div>
+    </li>
+    <li class="right three">
+      <div class="label"><h2><i>3</i>Say how well it went</h2><p>Close the book, tell yourself what you remember, and rate that.</p></div>
+      <div class="part" aria-hidden="true">
+        <p class="ask">How well did it come back?</p>
+        <div class="tens"><b class="a">1</b><b class="a">2</b><b class="a">3</b><b class="h">4</b><b class="h">5</b><b class="g">6</b><b class="g">7</b><b class="g lit">8</b><b class="e">9</b><b class="e">10</b></div>
+        <svg class="arrow" viewBox="0 0 240 70"><path d="M236 16C160 2 70 4 22 52M20 34l1 19 18-6"/></svg>
+      </div>
+    </li>
+    <li class="left four">
+      <div class="label"><h2><i>4</i>It comes back in time</h2><p>Just before you would forget it. Then it starts again.</p></div>
+      <div class="part" aria-hidden="true">
+        <div class="again"><p><b>Memory management</b><small>Operating System</small><span class="lit">Back in 20 days</span></p>
+          <div class="graph"><svg viewBox="0 0 320 96" preserveAspectRatio="none"><path class="under" d="M0 12C30 26 78 38 128 45V96H0z"/><path d="M0 12C30 26 78 38 128 45V8"/><path class="ahead" d="M128 8C176 20 240 30 306 37"/></svg><i class="now"></i><i class="next"></i></div></div>
+        <svg class="arrow" viewBox="0 0 110 60"><path d="M4 18C34 10 62 18 92 36M89 21l4 16-16 0"/></svg>
+      </div>
+    </li>
+    <li class="forest">
+      <div class="part"><picture><source srcset="/forest-night.png" media="(prefers-color-scheme: dark)"><img src="/forest-day.png" alt="A forest in pixel art, with animals along its edge" width="800" height="400"></picture><p>A tree grows for every day you study.</p></div>
+    </li>
+  </ol>
+</main>
+
+<footer>
+  <p>Everything you enter stays in plain files on your computer. You need no account.</p>
+  <p class="small">Cosmo is free software, and its <a href="https://github.com/dan-gsh/cosmo">source is on GitHub</a>. The forest is <a href="https://github.com/baraklevy20/memory-forest">Memory Forest</a> by Barak Levy. The questions come from <a href="https://gateoverflow.in">GATE Overflow</a>’s free books, which Cosmo downloads for you. Not connected with the organisers of GATE.</p>
+</footer>
+</body>
+</html>

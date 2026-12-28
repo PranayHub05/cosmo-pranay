@@ -1,0 +1,84 @@
+/* The page of Cosmo, in the app's own colours and type. Atkinson Hyperlegible Next is by the Braille Institute, see font-licence.txt. */
+@font-face { font-family: Next; src: url(/next.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }
+:root {
+  color-scheme: light dark;
+  --paper: #f4f7f1; --raised: #fdfefc; --line: #d8ddd3; --ink: #1f2419; --ink-2: #575d51; --ink-3: #8f9588; --accent: #446401; --on-accent: #fff; --wash: #e0ead5; --green: #13773a; --blue: #2563c4; --shade: rgb(40 60 20 / .14);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --paper: #11140f; --raised: #1a1d17; --line: #31342c; --ink: #e6e9e3; --ink-2: #a8ada3; --ink-3: #666b62; --accent: #a7cd77; --on-accent: #121909; --wash: #262f1c; --green: #6fce8d; --blue: #7eb3ff; --shade: rgb(0 0 0 / .5); }
+}
+*, ::before, ::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; padding: 0 16px; background: var(--paper); color: var(--ink); font: 400 17px/1.5 Next, "Segoe UI", system-ui, sans-serif; }
+h1, h2, p, ol { margin: 0; padding: 0; } ol { list-style: none; }
+a { color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+
+header { display: grid; justify-items: center; gap: 12px; padding: 40px 0 52px; text-align: center; }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 700; }
+h1 { font-size: clamp(32px, 6vw, 52px); line-height: 1.08; font-weight: 700; letter-spacing: -.02em; text-wrap: balance; }
+.lead { color: var(--ink-2); font-size: clamp(18px, 2.4vw, 21px); text-wrap: balance; }
+.download { display: inline-flex; align-items: center; gap: 12px; min-height: 60px; margin: 14px 0 4px; padding: 0 30px 0 24px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 20px; font-weight: 650; text-decoration: none; transition: background .15s; }
+.download:hover { background: color-mix(in oklab, var(--accent) 86%, var(--ink)); }
+.download svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.note { color: var(--ink-2); font-size: 15px; text-wrap: balance; } .note b { color: var(--ink); font-weight: 600; }
+
+/* The screen stands in the middle, one step of it in each row, and its labels beside it: first left, then right, then back left, so that they go round. */
+.loop { --screen: 560px; --label: 252px; --gap: 84px; position: relative; display: grid; }
+.loop > li { display: grid; grid-template-columns: 1fr var(--screen) 1fr; }
+.part { position: relative; grid-area: 1 / 2; padding: 0 22px; border: solid var(--line); border-width: 0 1px 1px; background: var(--raised); box-shadow: 0 24px 60px -20px var(--shade); }
+.one .part { padding-top: 36px; border-top-width: 1px; border-radius: 12px 12px 0 0; } .forest .part { padding: 0; border-radius: 0 0 12px 12px; overflow: hidden; }
+.label { align-self: center; width: min(var(--label), 100% - var(--gap)); } .label p { margin-top: 4px; color: var(--ink-2); font-size: 16px; text-wrap: pretty; }
+.left .label { grid-area: 1 / 1; justify-self: end; margin-right: var(--gap); } .right .label { grid-area: 1 / 3; margin-left: var(--gap); }
+/* From the fourth back to the first. */
+.loop::before { content: ""; position: absolute; left: calc(50% - var(--screen) / 2 - var(--gap) - var(--label) + 14px); top: 176px; height: 366px; border-left: 2px dashed var(--ink-3); opacity: .8; }
+.loop::after { content: ""; position: absolute; left: calc(50% - var(--screen) / 2 - var(--gap) - var(--label) + 9px); top: 175px; width: 12px; height: 12px; border: solid var(--ink-3); border-width: 2px 0 0 2px; rotate: 45deg; }
+h2 { display: flex; align-items: center; gap: 10px; font-size: 20px; line-height: 1.25; font-weight: 700; }
+h2 i { display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-style: normal; font-size: 17px; }
+.arrow { position: absolute; width: 110px; fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.lit { outline: 3px solid var(--accent); outline-offset: 4px; }
+
+.top { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-bottom: 1px solid var(--line); color: var(--ink-2); font-size: 13px; }
+.top span { width: 44px; height: 10px; margin-left: auto; background: linear-gradient(var(--ink-3) 0 0) 0 50% / 10px 1px no-repeat, linear-gradient(45deg, transparent 46%, var(--ink-3) 46% 54%, transparent 54%) 100% 0 / 10px 10px no-repeat, linear-gradient(-45deg, transparent 46%, var(--ink-3) 46% 54%, transparent 54%) 100% 0 / 10px 10px no-repeat; }
+.row { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 16px; padding: 11px 0; } .row + .row { border-top: 1px solid var(--line); }
+.go { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 6px; background: var(--accent); color: var(--on-accent); } .go svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.part b { font-weight: 600; } .part small { display: block; color: var(--ink-2); font-size: 14px; line-height: 1.35; }
+.row em { font-style: normal; font-size: 14px; font-weight: 600; color: var(--blue); } .row .notes { color: var(--green); } .row .pyqs { color: var(--ink-2); }
+.one .label { align-self: start; margin-top: 66px; } .one .arrow { left: -88px; top: 38px; }
+
+.two .part { padding: 16px 22px 20px; }
+.clock { display: flex; align-items: end; justify-content: space-between; gap: 16px; } .clock > div { display: flex; gap: 16px; padding-bottom: 6px; }
+.time { display: block; font-size: 64px; line-height: 1.05; font-weight: 300; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.btn { display: grid; place-items: center; min-height: 48px; padding: 0 22px; border: 1px solid var(--line); border-radius: 6px; font-size: 17px; font-weight: 600; } .btn.main { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.bar { height: 4px; margin-top: 14px; border-radius: 2px; background: color-mix(in srgb, currentColor 16%, transparent); } .bar i { display: block; width: 19.3%; height: 100%; border-radius: 2px; background: var(--accent); }
+.two .arrow { right: -88px; top: 30px; }
+
+.three .part { padding: 20px 22px 26px; } .ask { font-size: 18px; font-weight: 700; }
+.tens { display: flex; gap: 4px; margin-top: 18px; } .tens b { flex: 1; padding: 11px 0 12px; border: 1px solid var(--line); border-top: 4px solid var(--g); border-radius: 6px; font-size: 19px; line-height: 1.4; text-align: center; font-variant-numeric: tabular-nums; }
+.a { --g: #dc3c3d; } .h { --g: #f18a59; } .g { --g: #0aac23; } .e { --g: #2f85e0; } .tens .lit { margin: 0 7px; background: #0aac23; border-color: #0aac23; color: #0b1a0c; outline-offset: 3px; }
+.three .arrow { width: 240px; right: -92px; top: 4px; }
+
+.four .part { padding: 18px 22px; }
+.again { display: grid; grid-template-columns: 1fr 296px; gap: 24px; } .again .lit { display: inline-block; margin: 12px 0 8px 6px; padding: 3px 10px; border-radius: 6px; background: var(--wash); font-size: 15px; font-weight: 600; }
+.graph { position: relative; } .graph svg { display: block; width: 100%; height: 96px; fill: none; stroke: var(--ink-2); stroke-width: 2; } .graph path { vector-effect: non-scaling-stroke; } .graph .under { fill: var(--wash); stroke: none; } .graph .ahead { stroke: var(--accent); stroke-dasharray: 5 5; }
+.graph i { position: absolute; left: 40%; top: 45px; width: 11px; height: 11px; border-radius: 50%; background: var(--ink-2); translate: -50% -50%; } .graph .next { left: 95.6%; top: 37px; background: var(--accent); }
+.four .arrow { left: -88px; top: 56px; }
+
+/* Dot for dot: pixel art doesn't take well to other sizes. */
+.forest img { display: block; width: 100%; height: 276px; object-fit: none; object-position: 58% 100%; image-rendering: pixelated; }
+.forest p { padding: 10px 22px 12px; color: var(--ink-2); font-size: 15px; text-align: center; }
+
+footer { display: grid; justify-items: center; gap: 10px; max-width: 640px; margin: 0 auto; padding: 48px 0 56px; text-align: center; text-wrap: balance; } .small { color: var(--ink-2); font-size: 14px; }
+
+/* Without room beside the screen each label stands above its part, and the arrow points down. */
+@media (max-width: 1263px) {
+  .loop { --screen: min(600px, 100%); justify-content: center; grid-template-columns: var(--screen); gap: 26px; } .loop > li { display: block; }
+  .loop .label { justify-self: stretch; width: auto; margin: 0 0 12px; } .part, .one .part, .forest .part { border-width: 1px; border-radius: 12px; }
+  .arrow, .loop::before, .loop::after { display: none; }
+}
+@media (max-width: 560px) {
+  header { padding: 28px 0 40px; } .download { padding: 0 24px 0 18px; font-size: 18px; }
+  .part, .two .part, .three .part, .four .part { padding-inline: 16px; } .one .part { padding-top: 36px; } .forest .part { padding: 0; }
+  .clock { flex-wrap: wrap; } .tens { gap: 2px; } .tens b { font-size: 16px; } .tens .lit { margin: 0 5px; } .again { grid-template-columns: 1fr; gap: 8px; }
+}
+@media (max-width: 350px) { .tens b { font-size: 14px; } }

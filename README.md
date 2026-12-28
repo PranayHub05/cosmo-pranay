@@ -5,10 +5,11 @@ Cosmo says when to review it, and a forest grows as you keep going.
 
 ## Install
 
-Cosmo is an app for Windows. There is no download yet: make the installer yourself with `npm run app`, as below. Double-click `dist/Cosmo-Setup-1.0.0.exe`:
-it needs no administrator, opens Cosmo, and puts it in the start menu. A newer installer goes over the old one. Your data stays, also when you uninstall Cosmo.
+Cosmo is an app for Windows 10 and 11. **[Download it](https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo-Setup.exe)** and double-click it: it needs no administrator,
+opens Cosmo, and puts it in the start menu. Windows doesn't know Cosmo yet and will warn you: choose **More info**, then **Run anyway**.
+A newer installer goes over the old one. Your data stays, also when you uninstall Cosmo.
 
-To make the installer or to work on Cosmo you need [Node.js](https://nodejs.org) 24 or newer. In a terminal:
+To work on Cosmo or to make the installer yourself you need [Node.js](https://nodejs.org) 24 or newer. In a terminal:
 
     npm install
     npm start        the app from the source, with data of its own in the project's data folder
@@ -228,6 +229,8 @@ Then type the playlist's length by hand, or enter a free YouTube Data API key in
     web/app/player.js     the video below the timer; watching.js tells from its progress bar what was really watched
     web/forest/           Memory Forest's renderer, unchanged
     tools/icon.mjs        draws the app's icon
+    site/                 the page with the download, https://cosmo-gate.vercel.app; vercel.json says how Vercel serves it
+    .github/workflows/    release.yml: a tag such as v1.0.0 makes the installer on GitHub and puts it up for download
     test/                 the tests
 
 ## Credits

@@ -101,5 +101,5 @@ export function Settings() {
     <//>
     </div></details>
     <p class="small faint">The forest and its heatmap are <a href="https://github.com/baraklevy20/memory-forest" target="_blank" rel="noreferrer">Memory Forest</a> by Barak Levy (<a href="/forest/LICENSE" target="_blank">MIT licence</a>). Scheduling by <a href="https://github.com/open-spaced-repetition" target="_blank" rel="noreferrer">Open Spaced Repetition</a>. The questions are <a href="https://gateoverflow.in" target="_blank" rel="noreferrer">GATE Overflow</a>’s; their books are read with <a href="https://mupdf.com" target="_blank" rel="noreferrer">MuPDF</a>. Set in Atkinson Hyperlegible Next, by the Braille Institute.</p>
-    <p class="small faint">Cosmo ${files?.version} by dan-gsh, free software under the <a href="/LICENSE" target="_blank">AGPL</a>.</p>`
+    <p class="small faint">Cosmo ${files?.version} by dan-gsh, free software under the <a href="/LICENSE" target="_blank">AGPL</a>. <a href="https://github.com/dan-gsh/cosmo" target="_blank" rel="noreferrer">Its source</a> is on GitHub.</p>`
 }

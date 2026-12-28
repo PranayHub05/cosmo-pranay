@@ -1,0 +1,28 @@
+# A tag such as v1.0.0 makes the installer from the code as it is there, and offers it for download.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm run app
+      - name: Put it up for download
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test "$version" = "$(node -p "require('./package.json').version")" # the tag and the app agree
+          printf '%s\n' 'Double-click `Cosmo-Setup.exe`. Windows does not know Cosmo yet and will warn you: choose **More info**, then **Run anyway**.' '' 'It needs Windows 10 or 11, 64-bit. An older Cosmo is replaced, and your data stays.' '' "SHA-256: \`$(sha256sum dist/Cosmo-Setup.exe | cut -d' ' -f1)\`" > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/Cosmo-Setup.exe --verify-tag --title "Cosmo $version" --notes-file notes.md
