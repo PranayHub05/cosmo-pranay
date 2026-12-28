@@ -7,6 +7,10 @@ second number, corrections the third.
 
 ## [Unreleased]
 
+### Fixed
+
+- Project: the installer’s test waits for each page to appear.
+
 ## [1.2.1] - 2026-12-29
 
 ### Changed

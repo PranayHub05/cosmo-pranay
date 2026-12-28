@@ -118,6 +118,7 @@ Start-Over; Remove-Item $desktop -Force -ErrorAction SilentlyContinue; Start-Pro
 foreach ($i in 1..60) { if ((Buttons '' 'Cosmo-Setup') -contains 'I accept the terms and conditions') { break }; Start-Sleep 1 }
 Check 'without the terms accepted it does not go on' (-not ((Buttons '' 'Cosmo-Setup') -contains 'Next >'))
 Click 'I accept the terms and conditions'; Click 'Next >'
+foreach ($i in 1..40) { if ((Buttons '' 'Cosmo-Setup') -contains 'Browse...') { break }; Start-Sleep -Milliseconds 250 } # the page takes a moment to appear
 Check 'it asks for the folder' ((Buttons '' 'Cosmo-Setup') -contains 'Browse...')
 Click 'Next >'; Click 'Create a desktop shortcut'; Click 'Install'; Click 'Finish'
 Check 'it is installed, and Cosmo opens' ((Open-Cosmo).version -eq $now)
