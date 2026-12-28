@@ -1,0 +1,74 @@
+{
+  "name": "cosmo",
+  "productName": "Cosmo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Study tracker for GATE Computer Science: a long-focus clock, FSRS reviews, previous-year questions, and a forest that grows as you study.",
+  "author": "dan-gsh",
+  "license": "AGPL-3.0-or-later",
+  "main": "desktop/main.mjs",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "electron .",
+    "app": "electron-builder --win --publish never",
+    "demo": "node --disable-warning=ExperimentalWarning server/main.mjs --demo --open",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server/main.mjs",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.mjs\""
+  },
+  "build": {
+    "appId": "io.github.dan-gsh.cosmo",
+    "copyright": "Copyright (C) 2026 dan-gsh",
+    "directories": {
+      "output": "dist",
+      "buildResources": "desktop"
+    },
+    "files": [
+      "desktop/**",
+      "server/**",
+      "web/**",
+      "LICENSE",
+      "!server/demo*",
+      "!node_modules/**/*.{map,md,br,d.ts,d.mts,d.cts}",
+      "!node_modules/@open-spaced-repetition/binding-wasm32-*/**",
+      "!node_modules/@open-spaced-repetition/binding/dist/*.wasm",
+      "!node_modules/{@emnapi,@napi-rs,@tybys,tslib}/**"
+    ],
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "desktop/icon.ico"
+    },
+    "nsis": {
+      "artifactName": "Cosmo-Setup-${version}.${ext}",
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false
+    }
+  },
+  "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-mono": "6.0.0",
+    "@fontsource-variable/atkinson-hyperlegible-next": "6.0.0",
+    "@open-spaced-repetition/binding": "0.6.3",
+    "htm": "3.1.1",
+    "mupdf": "1.28.6",
+    "preact": "11.3.0",
+    "ts-fsrs": "6.0.1"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

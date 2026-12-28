@@ -1,0 +1,10 @@
+{
+  "name": "Cosmo",
+  "short_name": "Cosmo",
+  "description": "Study hours, revision and a forest that grows with them.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f7f2",
+  "theme_color": "#f5f7f2",
+  "icons": [{ "src": "/app/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

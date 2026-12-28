@@ -1,0 +1,118 @@
+// Cosmo as an app: one window, and beside it the program that keeps your data (program.mjs). The window shows what the program
+// serves, to this computer only, as a browser would. Everything of yours stays in the files named here.
+import { app, BrowserWindow, Menu, dialog, nativeTheme, screen, session, shell, utilityProcess } from 'electron'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = path => fileURLToPath(new URL(path, import.meta.url)), ELSEWHERE = process.env.COSMO_DATA
+/** Started from the source, Cosmo keeps to the project's own data folder: trying something out never touches the data of the app you use. */
+const DATA = ELSEWHERE || (app.isPackaged ? app.getPath('userData') : here('../data'))
+const FILES = { data: DATA, copies: app.isPackaged && !ELSEWHERE ? join(app.getPath('documents'), 'Cosmo backups') : join(DATA, 'backups'), bank: app.isPackaged || ELSEWHERE ? join(DATA, 'questions.db') : here('../pyq/questions.db') }
+const PLACE = join(DATA, 'window.json'), ICON = here('icon.ico')
+
+mkdirSync(DATA, { recursive: true })
+app.setPath('userData', DATA); app.setPath('sessionData', join(DATA, 'browser')) // what the browser engine keeps for itself has a folder of its own
+app.setAppUserModelId('io.github.dan-gsh.cosmo') // Windows shows notifications only under the name the installer gave the shortcut
+
+let window = null, program = null, url = null, closing = false, stopped = []
+
+// ---- the program
+
+function run() {
+  program = utilityProcess.fork(here('program.mjs'), [], { serviceName: 'Cosmo' })
+  program.postMessage({ start: { ...FILES, port: url ? Number(new URL(url).port) : 4747 } })
+  program.on('message', async m => {
+    if (m.ready) { const moved = url !== m.ready; url = m.ready; if (!window) open(); else if (moved) window.loadURL(url) } // begun again, the page goes on by itself
+    else if (m.failed) giveUp(`${m.failed}\n\nYour data: ${join(DATA, 'cosmo.db')}\nIts daily copies: ${FILES.copies}, or the folder you chose\n\nIf the file is damaged, give the latest copy its name and put it in its place.`)
+    else if (m.theme) nativeTheme.themeSource = m.theme === 'auto' ? 'system' : m.theme // the title bar is Windows' own, and goes with the rest
+    else if (m.open) /\.db$/.test(m.open) ? shell.showItemInFolder(m.open) : shell.openPath(m.open)
+    else if (m.link) outside(m.link)
+    else if (m.front) front()
+    else if (m.choose) answer(m, { title: 'Where should the daily copies go?', buttonLabel: 'Put them here', defaultPath: m.choose, properties: ['openDirectory', 'createDirectory'] }, files => files[0])
+    else if (m.pick) answer(m, { title: 'GATE Overflow’s three books', buttonLabel: 'Read them', filters: [{ name: 'PDF', extensions: ['pdf'] }], properties: ['openFile', 'multiSelections'] }, files => files)
+  })
+  program.on('exit', () => {
+    if (closing) return app.exit(0)
+    stopped = [...stopped.filter(t => Date.now() - t < 60_000), Date.now()]
+    if (stopped.length > 3) return giveUp(`It stopped several times in a row. ${join(DATA, 'cosmo.log')} says why. Your data is in cosmo.db beside it.`)
+    run()
+  })
+}
+async function answer({ n }, question, from) { const { canceled, filePaths } = await dialog.showOpenDialog(window, question); program.postMessage({ n, answer: canceled ? null : from(filePaths) }) }
+function giveUp(why) { closing = true; dialog.showErrorBox('Cosmo can’t go on', why); app.exit(1) }
+
+/** The page has said its last words by now, such as how far a video was. A moment for them to arrive, and the data file is closed. */
+function close() {
+  closing = true
+  setTimeout(() => program.postMessage({ close: true }), 300)
+  setTimeout(() => app.exit(0), 5000)
+}
+
+// ---- the window
+
+/** Where it was last, if there is still a screen there. Otherwise in the middle, and no larger than the screen. */
+function place() {
+  let p = {}; try { p = JSON.parse(readFileSync(PLACE, 'utf8')) } catch { /* the first time */ }
+  if (screen.getAllDisplays().some(({ workArea: s }) => p.x < s.x + s.width - 100 && p.x + p.width > s.x + 100 && p.y >= s.y - 10 && p.y < s.y + s.height - 60)) return p
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize
+  return { width: Math.min(p.width ?? 1280, width), height: Math.min(p.height ?? 900, height), big: p.big }
+}
+
+const DOCUMENT = /\.(pdf|docx?|odt|rtf|txt|md|pptx?|odp|xlsx?|ods|one|html?|png|jpe?g|gif|webp|svg)$/i
+/** Opens a link with what it is for, never in Cosmo's window. A file that isn't a document is only shown where it lies: opening it could start something. */
+function outside(link) {
+  let to; try { to = new URL(link) } catch { return }
+  if (/^(https?|mailto|obsidian|notion|onenote):$/.test(to.protocol)) shell.openExternal(link)
+  else if (to.protocol === 'file:' && !to.host) { const path = fileURLToPath(to); DOCUMENT.test(path) ? shell.openPath(path) : shell.showItemInFolder(path) }
+}
+
+const CLOCK = { width: 300, height: 190 }
+/** Beside the page's own window there is only the small clock, on top of whatever you study in. Every other new window is a link. */
+function newWindow({ url: link, frameName }) {
+  if (frameName !== 'cosmo-clock' || link !== 'about:blank') { outside(link); return { action: 'deny' } }
+  const { x, y, width, height } = screen.getDisplayMatching(window.getBounds()).workArea
+  return { action: 'allow', overrideBrowserWindowOptions: { ...CLOCK, x: x + width - CLOCK.width - 24, y: y + height - CLOCK.height - 24, useContentSize: true, alwaysOnTop: true, minimizable: false, maximizable: false, fullscreenable: false, icon: ICON, title: 'Cosmo' } }
+}
+
+function menuFor(page) {
+  page.on('context-menu', (_, { isEditable, selectionText }) => {
+    const items = isEditable ? ['cut', 'copy', 'paste'] : selectionText.trim() ? ['copy'] : []
+    if (items.length) Menu.buildFromTemplate(items.map(role => ({ role }))).popup()
+  })
+}
+
+function open() {
+  const { big = false, ...bounds } = place()
+  window = new BrowserWindow({ ...bounds, minWidth: 380, minHeight: 480, show: false, icon: ICON, backgroundColor: nativeTheme.shouldUseDarkColors ? '#12161f' : '#f5f7f2', webPreferences: { spellcheck: false } })
+  window.setMenuBarVisibility(false)
+  window.once('ready-to-show', () => (big ? window.maximize() : window.show()))
+  window.on('close', () => { try { writeFileSync(PLACE, JSON.stringify({ ...window.getNormalBounds(), big: window.isMaximized() })) } catch { /* it opens where it did before */ } })
+  const page = window.webContents
+  page.setWindowOpenHandler(newWindow); menuFor(page)
+  page.on('did-create-window', small => { small.setMenuBarVisibility(false); small.setContentSize(CLOCK.width, CLOCK.height); small.webContents.setWindowOpenHandler(() => ({ action: 'deny' })) })
+  page.on('will-navigate', e => { if (new URL(e.url).origin !== new URL(url).origin) { e.preventDefault(); outside(e.url) } })
+  page.on('did-fail-load', (_, code, __, ___, main) => { if (main && code !== -3 && !closing) setTimeout(() => window?.loadURL(url), 1000) }) // the program is being started again
+  page.on('render-process-gone', () => { if (!closing) window?.reload() })
+  window.loadURL(url)
+}
+const front = () => { if (!window) return; if (window.isMinimized()) window.restore(); window.show(); window.focus() }
+
+/** What the page may do beyond showing itself. YouTube's player asks for more, and gets none of it. */
+const MAY = new Set(['notifications', 'fullscreen', 'screen-wake-lock', 'clipboard-sanitized-write'])
+
+/** Never shown: it is there for its keys. */
+const KEYS = [{ role: 'zoomIn' }, { role: 'zoomIn', accelerator: 'CommandOrControl+=' }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' }, { role: 'reload' }, { role: 'reload', accelerator: 'F5' }, { role: 'toggleDevTools' }, { role: 'close' }]
+
+if (!app.requestSingleInstanceLock()) app.exit(0) // it is open already
+else {
+  app.on('second-instance', () => (closing ? app.relaunch() : front()))
+  app.on('window-all-closed', close)
+  // Not awaited here: Electron is only ready once this file has been read to its end.
+  app.whenReady().then(() => {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Cosmo', submenu: KEYS }]))
+    session.defaultSession.setPermissionRequestHandler((_, what, say) => say(MAY.has(what)))
+    session.defaultSession.setPermissionCheckHandler((_, what) => MAY.has(what))
+    run()
+  })
+}

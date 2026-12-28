@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A ringed planet: the ring's far half, the planet, the near half over it, and a star. -->
+  <g fill="none" stroke="#f3b23c" stroke-width="2.6" stroke-linecap="round" transform="rotate(-24 15 18)">
+    <path d="M2 18a13 4.6 0 0 1 26 0"/>
+    <circle cx="15" cy="18" r="8.6" fill="#5b6cf0" stroke="none"/>
+    <path d="M8.2 12.8a8.6 8.6 0 0 1 9.4-3" stroke="#a9b4ff" stroke-width="2"/>
+    <path d="M28 18a13 4.6 0 0 1-26 0"/>
+  </g>
+  <path d="M26.5 1.5c.5 3 1.5 4 4.5 4.5-3 .5-4 1.5-4.5 4.5-.5-3-1.5-4-4.5-4.5 3-.5 4-1.5 4.5-4.5z" fill="#f3b23c"/>
+</svg>

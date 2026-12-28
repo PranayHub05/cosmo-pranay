@@ -1,0 +1,523 @@
+// Everything the app can do to its data. The API is a thin layer over this, and so are the tests.
+import { transaction } from './db.mjs'
+import { DAY_MS, addDays, dayOf, daysBetween, isDay } from './days.mjs'
+import { UserError, need } from './errors.mjs'
+import { DEFAULT_SETTINGS, cleanSettings } from './settings.mjs'
+import { DEFAULT_FIT, createModel, curves, describe, fit, gradeOf, preview, recalls, replay, outlook } from './memory.mjs'
+import { LAST_STRETCH, capacity, turns } from './calendar.mjs'
+import { alsoCalled } from './terms.mjs'
+import { estimate, history, newlySeen, pagesIn, planGoal, progress, schedule, union, videosOf } from './plan.mjs'
+
+const KINDS = ['playlist', 'book', 'questions', 'hours']
+
+/** The three things to do for a topic: something new (a lecture, or a book), its notes, and its questions. */
+const PICKS = ['study', 'review', 'solve']
+
+const LONGEST_SESSION = 16 * 3600
+
+const str = (v, max, name) => {
+  const s = typeof v === 'string' ? v.trim() : ''
+  need(s.length <= max, `The ${name} can be at most ${max} characters long.`)
+  return s
+}
+const whole = (v, name, min = 0, max = 1e6) => {
+  need(Number.isInteger(v) && v >= min && v <= max, `The ${name} must be a whole number from ${min} to ${max}.`)
+  return v
+}
+const amount = (v, name, min = 0, max = 1e9) => {
+  need(typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max, `The ${name} isn't a number I can use.`)
+  return v
+}
+const maybe = (v, check) => (v == null || v === '' ? null : check(v))
+const day = name => v => (need(isDay(v), `The ${name} isn't a date.`), v)
+const link = v => {
+  const s = str(v, 2000, 'link')
+  need(!s || /^(https?:\/\/|obsidian:\/\/|notion:\/\/|onenote:|file:\/\/\/)/i.test(s), 'A link should start with https://, or be an obsidian://, notion://, onenote: or file:/// link.')
+  return s
+}
+
+export function createStore(db, { clock = Date.now } = {}) {
+  const prepared = new Map()
+  const q = sql => {
+    if (!prepared.has(sql)) prepared.set(sql, db.prepare(sql))
+    return prepared.get(sql)
+  }
+  const tx = work => transaction(db, work)
+  const now = () => Math.round(clock())
+
+  // ---- small things kept as JSON: settings, the running timer, the fitted memory, the forest's own state
+
+  const read = (key, fallback = null) => { const r = q('select value from settings where key = ?').get(key); return r ? JSON.parse(r.value) : fallback }
+  const write = (key, value) => { q('insert into settings(key, value) values (?, ?) on conflict(key) do update set value = excluded.value').run(key, JSON.stringify(value)) }
+
+  const settings = () => ({ ...DEFAULT_SETTINGS, ...read('app', {}) })
+  function saveSettings(patch) {
+    const old = settings()
+    write('app', { ...read('app', {}), ...cleanSettings(patch) })
+    if (patch.rollover != null && patch.rollover !== old.rollover) tx(() => {
+      for (const s of q('select id, started_at from sessions').all()) q('update sessions set day = ? where id = ?').run(dayOf(s.started_at, patch.rollover), s.id)
+    })
+    if (patch.cuts) refit(true)
+    return settings()
+  }
+
+  const today = () => dayOf(now(), settings().rollover)
+
+  // ---- memory
+
+  const params = () => read('fit', DEFAULT_FIT)
+  const options = (s = settings()) => ({ now: now(), today: today(), retention: s.retention, cuts: s.cuts })
+
+  /** topic id -> every session about it, oldest first */
+  function events() {
+    const rows = q('select st.topic_id, s.ended_at at, s.day, s.kind, st.rating, st.fresh, s.id session_id, s.goal_id from session_topics st join sessions s on s.id = st.session_id order by s.ended_at, s.id').all()
+    return Map.groupBy(rows, r => r.topic_id)
+  }
+
+  /** What a day of yours holds, going by the last two weeks and the time your reviews take. */
+  function room(s = settings(), now = today()) {
+    return capacity({ target: s.targetMinutes * 60, days: q('select sum(focus_s) n from sessions where day between ? and ? group by day having n > 0').all(addDays(now, -14), addDays(now, -1)).map(r => r.n),
+      reviews: q("select focus_s n from sessions where kind = 'review' and focus_s > 0 order by started_at desc limit 20").all().map(r => r.n) })
+  }
+
+  const TOPICS = 'select t.*, t.name title, s.name subject, s.short, s.archived from topics t join subjects s on s.id = t.subject_id'
+  /** Neither notes nor questions: a lecture, or a book. */
+  const LECTURE = "s.kind not in ('review', 'questions')"
+  /** What the sessions about a topic come to: its lectures in seconds, and how its questions went. How its notes stand is for the memory model to say. */
+  const DONE = `select st.topic_id id, sum(s.focus_s) seconds, sum(case when ${LECTURE} then s.focus_s else 0 end) lectures, sum(case when s.kind = 'book' then s.focus_s else 0 end) reading, min(case when ${LECTURE} then s.day end) startedDay, max(case when ${LECTURE} then s.day end) lectureDay,
+    sum(case when s.kind = 'questions' then s.amount else 0 end) solved, max(case when s.kind = 'questions' then s.day end) solvedDay,
+    sum(case when s.correct is not null then s.amount else 0 end) marked, sum(coalesce(s.correct, 0)) correct from session_topics st join sessions s on s.id = st.session_id group by st.topic_id`
+
+  /**
+   * Every topic as it stands. `natural` is the day FSRS would have it back, `due` the day it gets: the same one or
+   * later, when the days before it are full. Before the exam it can be earlier too.
+   */
+  function topics(all = events()) {
+    const s = settings(), opts = options(s), model = createModel(params()), done = new Map(q(DONE).all().map(r => [r.id, r])), none = { seconds: 0, lectures: 0, reading: 0, startedDay: null, lectureDay: null, solved: 0, solvedDay: null, marked: 0, correct: 0 }
+    const list = q(`${TOPICS} order by t.subject_id, t.position, t.id`).all().map(t => ({ ...t, ...(done.get(t.id) ?? none), studiedDay: all.get(t.id)?.at(-1).day ?? null, ...describe(model, all.get(t.id) ?? [], opts) }))
+    const reviewed = q("select count(distinct st.topic_id) n from session_topics st join sessions s on s.id = st.session_id where s.day = ? and s.kind = 'review'").get(opts.today).n
+    const day = turns(list.filter(t => t.due && !t.paused && !t.archived).map(t => ({ ...t, learning: t.status === 'learning' })), {
+      today: opts.today, studyDays: s.studyDays, room: room(s, opts.today).room, done: reviewed, exam: s.examDay > opts.today ? s.examDay : null,
+      recall: (t, on) => (t.state ? model.recall(t.state, daysBetween(t.lastDay, on)) : 0),
+    })
+    return list.map(({ state, at, archived, ...t }) => { const due = day.get(t.id) ?? t.due; return { ...t, terms: alsoCalled(t.name), away: Boolean(archived), natural: t.due, due, left: due && daysBetween(opts.today, due) } })
+  }
+
+  function subjects() {
+    const bySubject = Map.groupBy(topics(), t => t.subject_id), spent = new Map(q('select subject_id id, sum(focus_s) s from sessions group by subject_id').all().map(r => [r.id, r.s]))
+    return q('select * from subjects order by position, id').all().map(s => ({ ...s, seconds: spent.get(s.id) ?? 0, topics: bySubject.get(s.id) ?? [] }))
+  }
+
+  function topic(id) {
+    const all = events(), t = topics(all).find(t => t.id === id)
+    need(t, 'That topic no longer exists.', 404)
+    const model = createModel(params()), opts = options(), past = all.get(id) ?? [], { examDay } = settings(), last = examDay > opts.today && daysBetween(opts.today, addDays(examDay, -LAST_STRETCH))
+    // What would wait past the last stretch before the exam comes back in it.
+    return { ...t, choices: preview(model, past, opts).map(c => ({ ...c, late: last !== false && c.days > Math.max(1, last) })), history: past.map(({ topic_id, goal_id, ...e }) => ({ ...e, fresh: Boolean(e.fresh) })), curve: curveOf(model, recalls(past), opts, t.due), material: materialOf(id) }
+  }
+
+  /** Where a topic was learned from: time on a playlist, pages of a book. */
+  function materialOf(id) {
+    const rows = q(`select s.goal_id, g.title, g.kind, s.focus_s, s.from_at, s.to_at from session_topics st join sessions s on s.id = st.session_id join goals g on g.id = s.goal_id where st.topic_id = ? and ${LECTURE} order by s.started_at`).all(id)
+    return [...Map.groupBy(rows, r => r.goal_id)].map(([goalId, list]) => ({ goal_id: goalId, title: list[0].title, kind: list[0].kind, seconds: list.reduce((n, r) => n + r.focus_s, 0), pages: union(list.filter(r => r.from_at != null).map(r => [r.from_at, r.to_at])) }))
+  }
+
+  /** The topic's memory over time, as it was between revisions and as it will be until past the next one. */
+  function curveOf(model, past, opts, due) {
+    if (!past.length) return []
+    const points = []
+    for (let i = 0; i < past.length; i++) {
+      const { state } = replay(model, past.slice(0, i + 1), opts.cuts)
+      const from = past[i].at, end = past[i + 1]?.at ?? Math.max(opts.now, from + daysBetween(past[i].day, due) * DAY_MS * 1.4)
+      for (let k = 0; k <= 16; k++) { const at = from + (end - from) * k / 16; points.push([Math.round(at), Math.round(model.recall(state, (at - from) / DAY_MS) * 1000) / 1000]) }
+    }
+    return points
+  }
+
+  /** Where the memory of each of these topics is going. */
+  function outlooks(ids) { const all = events(), model = createModel(params()), opts = options(); return new Map(ids.map(id => [id, outlook(model, all.get(id), opts)])) }
+
+  let fitting = null
+  /** Learns your memory again, in the background, once there is enough new to learn from. */
+  function refit(force = false) {
+    const have = [...events().values()].reduce((n, e) => n + Math.max(0, recalls(e).length - 1), 0)
+    const { seen = 0 } = params()
+    if (fitting || (!force && Math.abs(have - seen) < Math.max(3, seen / 10))) return fitting
+    const cuts = settings().cuts
+    fitting = fit([...events().values()].map(recalls), cuts)
+      .then(f => write('fit', { ...f, seen: have, at: now() }))
+      .catch(e => console.error('Could not fit your memory curve:', e))
+      .finally(() => { fitting = null })
+    return fitting
+  }
+
+  // ---- subjects and topics
+
+  const subjectExists = id => need(id != null && q('select 1 from subjects where id = ?').get(id), 'That subject no longer exists.', 404)
+  const last = (table, where = '1') => q(`select coalesce(max(position), -1) + 1 n from ${table} where ${where}`).get().n
+
+  function addSubject({ name, short }) {
+    const n = str(name, 100, 'name')
+    need(n, 'Give the subject a name.')
+    return { id: Number(q('insert into subjects(name, short, position, created_at) values (?, ?, ?, ?)').run(n, str(short, 20, 'short name'), last('subjects'), now()).lastInsertRowid) }
+  }
+  const editSubject = (id, p) => update('subjects', id, {
+    name: p.name !== undefined && (need(str(p.name, 100, 'name'), 'Give the subject a name.'), str(p.name, 100, 'name')),
+    short: p.short !== undefined && str(p.short, 20, 'short name'), archived: p.archived !== undefined && Number(Boolean(p.archived)),
+  })
+  function removeSubject(id) { need(q('delete from subjects where id = ?').run(id).changes, 'That subject is already gone.', 404) }
+
+  function addTopic({ subject_id: subjectId, name, section, notes, link: url }) {
+    subjectExists(subjectId)
+    const names = String(name ?? '').split('\n').map(n => str(n, 200, 'name')).filter(Boolean) // a pasted list makes a topic of each line
+    need(names.length, 'Give the topic a name.')
+    return tx(() => names.map(n => Number(q('insert into topics(subject_id, section, name, bank, notes, link, position, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(subjectId, str(section, 100, 'section'), n, n, str(notes, 20000, 'notes'), link(url), last('topics', `subject_id = ${Number(subjectId)}`), now()).lastInsertRowid)))
+  }
+  function editTopic(id, p) {
+    if (p.subject_id !== undefined) subjectExists(p.subject_id)
+    return update('topics', id, {
+      name: p.name !== undefined && (need(str(p.name, 200, 'name'), 'Give the topic a name.'), str(p.name, 200, 'name')),
+      section: p.section !== undefined && str(p.section, 100, 'section'), subject_id: p.subject_id !== undefined && p.subject_id,
+      notes: p.notes !== undefined && str(p.notes, 20000, 'notes'), link: p.link !== undefined && link(p.link), paused: p.paused !== undefined && Number(Boolean(p.paused)),
+    })
+  }
+  function removeTopic(id) { need(q('delete from topics where id = ?').run(id).changes, 'That topic is already gone.', 404) }
+
+  /** Sets the columns whose value isn't `false` (which stands for "not in this patch"). */
+  function update(table, id, columns) {
+    const set = Object.entries(columns).filter(([, v]) => v !== false)
+    if (set.length) need(q(`update ${table} set ${set.map(([k]) => `${k} = ?`).join(', ')} where id = ?`).run(...set.map(([, v]) => v), id).changes, 'That no longer exists.', 404)
+  }
+
+  // ---- goals
+
+  const goalRow = id => { const g = q('select * from goals where id = ?').get(id); need(g, 'That goal no longer exists.', 404); return g }
+  const itemsOf = id => q('select * from goal_items where goal_id = ? order by position').all(id)
+  const sessionsOf = id => q('select * from sessions where goal_id = ? order by started_at').all(id)
+  const withItems = g => ({ ...g, items: itemsOf(g.id) })
+
+  /** How you usually do with this kind of goal, judged by the others of its kind. */
+  const past = (kind, except, speed) => history(kind, q('select * from goals where kind = ? and id is not ?').all(kind, except ?? null), sessionsOf, today(), speed)
+
+  const planning = () => ({ today: today(), studyDays: settings().studyDays })
+  const planned = g => { const { pace, perDay } = past(g.kind, g.id, g.speed); return { ...g, plan: planGoal(g, sessionsOf(g.id), { ...planning(), usual: pace, usualDaily: perDay }) } }
+
+  /** The chapter a book goes on in. */
+  const chapterOf = g => (g.kind === 'book' && g.items.find(i => i.page_from <= g.plan.nextAt && i.page_to >= g.plan.nextAt)) || null
+  /** The topic a goal was used for last; without a goal, that of the last lecture from elsewhere. */
+  const lastTopic = (id = null) => q(`select st.topic_id id from session_topics st join sessions s on s.id = st.session_id where s.goal_id is ? and (s.goal_id is not null or ${LECTURE}) order by s.started_at desc, s.id desc limit 1`).get(id)?.id ?? null
+  /** The topic questions were solved on last. */
+  const lastSolved = () => q("select st.topic_id id from session_topics st join sessions s on s.id = st.session_id where s.kind = 'questions' order by s.started_at desc, s.id desc limit 1").get()?.id ?? null
+
+  function goals(status) {
+    const rows = status ? q('select * from goals where status = ? order by position, id').all(status) : q("select * from goals order by status = 'archived', status = 'done', position, id").all()
+    return rows.map(g => { const p = planned(withItems(g)), { items, ...rest } = p; return { ...rest, count: items.length, next: chapterOf(p)?.title ?? null, last_topic: lastTopic(g.id) } })
+  }
+
+  /** The videos of a playlist that can be played here, with what was watched of each and where to go on. Null for what isn't one, or was typed in by hand. */
+  function videos(id) {
+    const g = withItems(goalRow(id))
+    return g.kind === 'playlist' && g.items.some(i => i.ref) ? videosOf(g.items, watchedOf(id), progress(g, sessionsOf(id)).done) : null
+  }
+  /** The stretches watched of a playlist, but for those of one session. */
+  const watchedOf = (id, except = null) => q('select w.* from watched w join goal_items i on i.id = w.item_id where i.goal_id = ? and w.session_id is not ? order by w.at, w.id').all(id, except)
+
+  function goal(id) {
+    const g = planned(withItems(goalRow(id))), seen = videos(id)
+    return { ...g, ...(seen && { items: seen.items.map(v => ({ ...v, at: seen.from(v).at })), next_video: seen.next }), last_topic: lastTopic(id), sessions: sessionRows('s.goal_id = ?', id), schedule: g.status === 'active' ? schedule(g, g.plan, planning()) : [] }
+  }
+
+  const TOTAL = { playlist: 'length', book: 'number of pages', questions: 'number of questions', hours: 'number of hours' }
+
+  function cleanItems(kind, items, total) {
+    if (kind === 'playlist') return items.map((v, i) => ({ position: i + 1, title: str(v.title, 500, 'video title') || `Video ${i + 1}`, seconds: amount(v.seconds, 'video length', 1), page_from: null, page_to: null, ref: str(v.ref ?? v.id, 40, 'video id') }))
+    if (kind !== 'book') return []
+    const rows = items.filter(c => str(c.title, 500, 'chapter title') || c.page_from).map(c => ({ title: str(c.title, 500, 'chapter title'), page_from: whole(c.page_from, `first page of “${c.title}”`, 1, total) })).sort((a, b) => a.page_from - b.page_from)
+    // Books list only where chapters begin: each one runs up to the next.
+    return rows.map((c, i) => ({ position: i + 1, title: c.title || `Chapter ${i + 1}`, seconds: null, page_from: c.page_from, page_to: Math.max(c.page_from, (rows[i + 1]?.page_from ?? total + 1) - 1), ref: '' }))
+  }
+  function putItems(id, items) {
+    for (const i of items) q('insert into goal_items(goal_id, position, title, seconds, page_from, page_to, ref) values (?, ?, ?, ?, ?, ?, ?)').run(id, i.position, i.title, i.seconds, i.page_from, i.page_to, i.ref)
+  }
+
+  function addGoal(input) {
+    const kind = input.kind
+    need(KINDS.includes(kind), 'A goal is a playlist, a book, a number of questions, or a number of hours.')
+    const title = str(input.title, 300, 'title')
+    need(title, 'Give the goal a name.')
+    if (input.subject_id != null) subjectExists(input.subject_id)
+    const videos = kind === 'playlist' && input.items?.length ? cleanItems(kind, input.items) : null
+    const total = videos ? videos.reduce((n, v) => n + v.seconds, 0) : kind === 'book' || kind === 'questions' ? whole(input.total, TOTAL[kind], 1) : amount(input.total, TOTAL[kind], 60)
+    const items = videos ?? cleanItems(kind, input.items ?? [], total)
+    const start = maybe(input.start_day, day('start date')) ?? today(), deadline = maybe(input.deadline, day('end date'))
+    need(!deadline || deadline >= start, 'The end date is before the start date.')
+    return tx(() => {
+      const id = Number(q(`insert into goals(kind, title, subject_id, total, speed, url, source_id, author, done_before, start_day, deadline, per_day, position, created_at)
+        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(kind, title, input.subject_id ?? null, total, amount(input.speed ?? 1, 'speed', 0.25, 4), link(input.url), str(input.source_id, 80, 'playlist id'), str(input.author, 200, 'author'),
+        doneBefore(kind, input.done_before ?? 0, total), start, deadline, maybe(input.per_day, v => amount(v, 'amount a day', 0.01)), last('goals'), now()).lastInsertRowid)
+      putItems(id, items)
+      return { id }
+    })
+  }
+
+  function doneBefore(kind, v, total) {
+    amount(v, 'amount already done')
+    need(v < total, 'That is already all of it: there would be nothing left to do.')
+    return kind === 'book' ? Math.floor(v) : v
+  }
+
+  function editGoal(id, p) {
+    const g = withItems(goalRow(id))
+    if (p.subject_id != null) subjectExists(p.subject_id)
+    const start = p.start_day !== undefined ? day('start date')(p.start_day) : g.start_day, deadline = p.deadline !== undefined ? maybe(p.deadline, day('end date')) : g.deadline
+    need(!deadline || deadline >= start, 'The end date is before the start date.')
+    need(p.status === undefined || ['active', 'done', 'archived'].includes(p.status), 'A goal is active, done or archived.')
+    const fixed = g.kind === 'playlist' && g.items.length // its length is the sum of its videos
+    const total = p.total === undefined || fixed ? g.total : g.kind === 'book' || g.kind === 'questions' ? whole(p.total, TOTAL[g.kind], 1) : amount(p.total, TOTAL[g.kind], 60)
+    tx(() => {
+      if (p.items !== undefined && g.kind === 'book') { q('delete from goal_items where goal_id = ?').run(id); putItems(id, cleanItems('book', p.items, total)) }
+      update('goals', id, {
+        title: p.title !== undefined && (need(str(p.title, 300, 'title'), 'Give the goal a name.'), str(p.title, 300, 'title')),
+        subject_id: p.subject_id !== undefined && p.subject_id, author: p.author !== undefined && str(p.author, 200, 'author'), url: p.url !== undefined && link(p.url), total,
+        speed: p.speed !== undefined && amount(p.speed, 'speed', 0.25, 4), start_day: start, deadline, per_day: p.per_day !== undefined && maybe(p.per_day, v => amount(v, 'amount a day', 0.01)),
+        done_before: p.done_before !== undefined && doneBefore(g.kind, p.done_before, total), in_forest: p.in_forest !== undefined && Number(Boolean(p.in_forest)),
+        status: p.status !== undefined && p.status, finished_day: p.status !== undefined && (p.status === 'active' ? null : g.finished_day ?? sessionsOf(id).at(-1)?.day ?? today()),
+      })
+      // Sessions about a topic keep that topic's subject.
+      if (p.subject_id !== undefined) q('update sessions set subject_id = ? where goal_id = ? and id not in (select session_id from session_topics)').run(p.subject_id, id)
+    })
+  }
+
+  function orderGoals(ids) { tx(() => ids.forEach((id, i) => q('update goals set position = ? where id = ?').run(i, id))) }
+
+  /** Its study time stays in the record unless you say otherwise: the hours were real. */
+  function removeGoal(id, { sessions = false } = {}) {
+    goalRow(id)
+    tx(() => {
+      if (sessions) q('delete from sessions where goal_id = ?').run(id)
+      q('delete from goals where id = ?').run(id)
+    })
+  }
+
+  /** New videos of a playlist make it longer. */
+  function addVideos(id, videos) {
+    const g = withItems(goalRow(id)), known = new Set(g.items.map(i => i.ref))
+    const fresh = videos.filter(v => !known.has(v.id))
+    if (fresh.length) tx(() => {
+      putItems(id, cleanItems('playlist', fresh).map(v => ({ ...v, position: v.position + g.items.length })))
+      q("update goals set total = total + ?, status = case status when 'done' then 'active' else status end where id = ?").run(fresh.reduce((n, v) => n + v.seconds, 0), id)
+    })
+    return { added: fresh.length }
+  }
+
+  function estimateGoal(input) {
+    need(KINDS.includes(input.kind), 'Unknown kind of goal.')
+    const speed = amount(input.speed ?? 1, 'speed', 0.25, 4)
+    return estimate({ ...input, total: amount(input.total, 'total', 0.01), speed }, { past: past(input.kind, input.except, speed), ...planning(), minutesADay: settings().targetMinutes / Math.max(1, q("select count(*) n from goals where status = 'active'").get().n + 1) })
+  }
+
+  // ---- sessions
+
+  const SESSIONS = `select s.*, g.title goal_title, g.kind goal_kind, sub.name subject from sessions s left join goals g on g.id = s.goal_id left join subjects sub on sub.id = s.subject_id`
+  function sessionRows(where, ...args) {
+    const rows = q(`${SESSIONS} where ${where} order by s.started_at desc, s.id desc`).all(...args)
+    const topics = Map.groupBy(q(`select st.session_id, st.rating, st.fresh, t.id, t.name title, t.subject_id from session_topics st join topics t on t.id = st.topic_id`).all(), t => t.session_id)
+    return rows.map(s => ({ ...s, topics: (topics.get(s.id) ?? []).map(({ session_id, ...t }) => ({ ...t, fresh: Boolean(t.fresh) })) }))
+  }
+  const sessions = ({ from, to }) => sessionRows('s.day between ? and ?', day('first day')(from), day('last day')(to))
+
+  function cleanSession(input) {
+    const g = input.goal_id != null ? withItems(goalRow(input.goal_id)) : null, about = input.topic_id != null ? q('select subject_id from topics where id = ?').get(input.topic_id) : null
+    need(input.topic_id == null || about, 'That topic no longer exists.', 404)
+    if (input.subject_id != null) subjectExists(input.subject_id)
+    const kind = g?.kind ?? (['review', 'questions'].includes(input.kind) ? input.kind : '')
+    const started = whole(input.started_at, 'start time', 0, 4e12), focus = whole(Math.round(input.focus_s), 'study time', 0, LONGEST_SESSION)
+    const ended = whole(input.ended_at ?? started + focus * 1000, 'end time', started, 4e12)
+    need(started <= now() + 60_000, 'That session is in the future.')
+    const s = { goal_id: g?.id ?? null, subject_id: about?.subject_id ?? input.subject_id ?? g?.subject_id ?? null, kind, todo_id: input.todo_id != null && q('select 1 from todos where id = ?').get(input.todo_id) ? input.todo_id : null, started_at: started, ended_at: ended, day: dayOf(started, settings().rollover), focus_s: focus,
+      lost_s: whole(Math.round(input.lost_s ?? 0), 'lost time', 0, 86400), distractions: whole(input.distractions ?? 0, 'number of distractions', 0, 999),
+      from_at: null, to_at: null, amount: 0, correct: null, note: str(input.note, 5000, 'note') }
+    if (g?.kind === 'book' && (input.from_at != null || input.to_at != null)) {
+      s.from_at = whole(input.from_at ?? input.to_at, 'first page', 1, g.total)
+      s.to_at = whole(input.to_at ?? input.from_at, 'last page', 1, g.total)
+      need(s.from_at <= s.to_at, 'The last page comes before the first.')
+      s.amount = pagesIn(g, s.from_at, s.to_at)
+    } else if (g?.kind === 'playlist') s.amount = input.amount != null ? amount(input.amount, 'video time') : focus * g.speed
+    else if (g?.kind === 'hours') s.amount = focus
+    else if (kind === 'book' || kind === 'questions') s.amount = input.amount != null ? whole(input.amount, kind === 'book' ? 'number of pages' : 'number of questions') : 0
+    if (kind === 'questions' && input.correct != null) { s.correct = whole(input.correct, 'number correct'); need(s.correct <= s.amount, 'More questions were right than were solved.') }
+    need(focus > 0 || s.amount > 0, 'Enter how long you studied.')
+    return { s, g }
+  }
+
+  /** The stretches of video a session is about: those given, or the ones it has, as long as it stays with its playlist. */
+  function stretchesOf(given, g, old) {
+    const known = g?.kind === 'playlist' && new Map(g.items.map(i => [i.id, i]))
+    if (!given) return !old ? null : known && old.goal_id === g.id ? q('select item_id, from_s, to_s, at from watched where session_id = ? order by at, id').all(old.id) : []
+    return known ? given.filter(w => known.has(w.item_id) && w.to_s > w.from_s) : []
+  }
+
+  /** What still holds of a session being changed. Pages of one book mean nothing in another goal. */
+  function leftOf(old, input) {
+    const { id, day: _, kind, source, created_at, ...kept } = old
+    if (old.goal_id == null) kept.kind = kind
+    if (input.goal_id !== undefined && input.goal_id !== old.goal_id) for (const k of ['from_at', 'to_at', 'amount', 'correct']) delete kept[k]
+    if (input.focus_s !== undefined && kind === 'playlist') delete kept.amount
+    if (input.ended_at === undefined && (input.started_at !== undefined || input.focus_s !== undefined)) {
+      const focus = input.focus_s ?? old.focus_s, paused = Math.max(0, old.ended_at - old.started_at - old.focus_s * 1000)
+      kept.ended_at = (input.started_at ?? old.started_at) + focus * 1000 + paused
+    }
+    return kept
+  }
+
+  /** Pages come back the next day by themselves. A lecture does when you made notes of it, and until you say so it goes by the last one from the same source. */
+  function freshByDefault({ kind, goal_id: goalId }) {
+    if (kind === 'review' || kind === 'questions') return 0
+    return kind === 'book' ? 1 : q(`select st.fresh from session_topics st join sessions s on s.id = st.session_id where s.goal_id is ? and ${LECTURE} order by s.started_at desc, s.id desc limit 1`).get(goalId)?.fresh ?? 0
+  }
+
+  /** Saves a session and everything that follows from it: which topic it was about, how well that is known, and whether its goal is now done. */
+  function saveSession(input, id = null) {
+    const old = id ? q('select * from sessions where id = ?').get(id) : null, was = old ? q('select topic_id, rating, fresh from session_topics where session_id = ?').get(id) : null
+    need(!id || old, 'That session no longer exists.', 404)
+    const { s, g } = cleanSession(old ? { ...leftOf(old, input), ...input } : input), stretches = stretchesOf(input.watched, g, old)
+    // What the player saw says how far the playlist is, whatever the clock or you say about the time.
+    if (stretches?.length) s.amount = newlySeen(g.items, watchedOf(g.id, id), stretches)
+    const touched = [...new Set([old?.goal_id, g?.id].filter(x => x != null))]
+    const out = tx(() => {
+      const full = new Map(touched.map(t => [t, isFull(t)])), names = Object.keys(s)
+      if (old) q(`update sessions set ${names.map(n => `${n} = ?`).join(', ')} where id = ?`).run(...Object.values(s), id)
+      else id = Number(q(`insert into sessions(${names.join(', ')}, source, created_at) values (${names.map(() => '?').join(', ')}, ?, ?)`).run(...Object.values(s), input.source === 'timer' ? 'timer' : 'manual', now()).lastInsertRowid)
+      if (!old || ['topic_id', 'rating', 'fresh'].some(k => input[k] !== undefined)) {
+        const pick = k => (input[k] !== undefined ? input[k] : was?.[k] ?? null), topicId = pick('topic_id'), rating = maybe(pick('rating'), v => whole(v, 'rating', 1, 10))
+        need(rating == null || topicId != null, 'Choose the topic this rating is for.')
+        const fresh = Number(Boolean(pick('fresh') ?? freshByDefault(s)))
+        q('delete from session_topics where session_id = ?').run(id)
+        if (topicId != null) q('insert into session_topics(session_id, topic_id, rating, fresh) values (?, ?, ?, ?)').run(id, topicId, rating, fresh)
+      }
+      if (stretches) { q('delete from watched where session_id = ?').run(id); for (const w of stretches) q('insert into watched(session_id, item_id, from_s, to_s, at) values (?, ?, ?, ?, ?)').run(id, w.item_id, w.from_s, w.to_s, w.at) }
+      touched.forEach(t => settle(t, full.get(t)))
+      return { id, finished: touched.some(t => !full.get(t) && isFull(t)) }
+    })
+    refit()
+    return out
+  }
+
+  function removeSession(id) {
+    const s = q('select * from sessions where id = ?').get(id)
+    need(s, 'That session was already deleted.', 404)
+    tx(() => {
+      const full = s.goal_id != null && isFull(s.goal_id)
+      q('delete from sessions where id = ?').run(id)
+      if (s.goal_id != null) settle(s.goal_id, full)
+    })
+    refit()
+  }
+
+  /** Questions solved in Practice while the clock ran on that topic's questions are what its block is about. */
+  function takeIn(id, from, to) {
+    const own = q("select distinct s.id, s.amount, s.correct from attempts a join sessions s on s.id = a.session_id join session_topics st on st.session_id = s.id where s.focus_s = 0 and s.id <> ? and a.at between ? and ? and st.topic_id = (select topic_id from session_topics where session_id = ?)").all(id, from, to, id)
+    if (!own.length) return
+    tx(() => {
+      for (const s of own) { q('update attempts set session_id = ? where session_id = ?').run(id, s.id); q('delete from sessions where id = ?').run(s.id) }
+      q('update sessions set amount = amount + ?, correct = coalesce(correct, 0) + ? where id = ?').run(own.reduce((n, s) => n + s.amount, 0), own.reduce((n, s) => n + (s.correct ?? 0), 0), id)
+    })
+  }
+
+  const isFull = id => { const g = withItems(goalRow(id)); return progress(g, sessionsOf(id)).done >= g.total - 0.5 }
+  function settle(id, wasFull) {
+    const full = isFull(id), g = goalRow(id)
+    if (full && g.status === 'active') q("update goals set status = 'done', finished_day = ? where id = ?").run(sessionsOf(id).at(-1)?.day ?? today(), id)
+    else if (!full && wasFull && g.status === 'done') q("update goals set status = 'active', finished_day = null where id = ?").run(id)
+  }
+
+  // ---- today's list: what you picked for a day, and nothing you didn't
+
+  const TODOS = 'select d.*, (select sum(focus_s) from sessions where todo_id = d.id) seconds, exists(select 1 from sessions where todo_id = d.id) done from todos d'
+  const todos = () => q(`${TODOS} where day = ? order by position, id`).all(today()).map(t => ({ ...t, seconds: t.seconds ?? 0, done: Boolean(t.done) }))
+  const todo = id => { const t = q(`${TODOS} where id = ?`).get(id); need(t, 'That is no longer on your list.', 404); return t }
+
+  function addTodo({ kind, topic_id: topicId = null, goal_id: goalId = null }) {
+    const about = topicId == null ? null : q('select subject_id from topics where id = ?').get(topicId)
+    need(topicId == null || about, 'That topic no longer exists.', 404)
+    let g = goalId == null ? null : goalRow(goalId)
+    if (kind === 'study' && g?.kind === 'questions') kind = 'solve'
+    need(PICKS.includes(kind) && (about || g), 'Choose a topic, a book or a playlist.')
+    need(kind !== 'review' || about, 'Choose the topic to review.')
+    if (kind === 'review') g = null
+    // Questions on a topic count towards the set you are working through, if there is one it could be from.
+    if (kind === 'solve' && !g) g = q("select * from goals where status = 'active' and kind = 'questions' and (subject_id is null or subject_id = ?) order by subject_id is null, position limit 1").get(about.subject_id) ?? null
+    const same = todos().find(t => !t.done && t.kind === kind && t.topic_id === topicId && t.goal_id === (g?.id ?? null))
+    return same ?? todo(Number(q('insert into todos(day, position, kind, topic_id, goal_id, created_at) values (?, ?, ?, ?, ?, ?)').run(today(), last('todos', `day = '${today()}'`), kind, topicId, g?.id ?? null, now()).lastInsertRowid))
+  }
+  function orderTodos(ids) { tx(() => ids.forEach((id, i) => q('update todos set position = ? where id = ?').run(i, id))) }
+  function removeTodo(id) { need(q('delete from todos where id = ?').run(id).changes, 'That is no longer on your list.', 404) }
+
+  // ---- marks on the heatmap
+
+  const ICONS = ['pin', 'exam', 'trip', 'birthday', 'star', 'heart', 'done', 'sick']
+  const marks = () => q('select * from marks order by day').all()
+  function mark(d, icon, name) {
+    need(ICONS.includes(icon), 'Unknown icon.')
+    q('insert into marks(day, icon, name) values (?, ?, ?) on conflict(day) do update set icon = excluded.icon, name = excluded.name').run(day('day')(d), icon, str(name, 40, 'name'))
+  }
+  function unmark(d) { q('delete from marks where day = ?').run(d) }
+
+  // ---- in and out
+
+  const TABLES = ['subjects', 'goals', 'goal_items', 'topics', 'todos', 'sessions', 'session_topics', 'watched', 'attempts', 'marks']
+  const VERSION = q('pragma user_version').get().user_version
+
+  function exportAll() {
+    const { youtubeKey, ...app } = read('app', {})
+    return { app: 'cosmo', version: VERSION, exported: new Date(now()).toISOString(), settings: app, forest: read('forest', {}), forestState: read('forestState', {}), ...Object.fromEntries(TABLES.map(t => [t, q(`select * from ${t}`).all()])) }
+  }
+
+  /** Replaces everything with an exported file. The caller keeps a backup. */
+  function importAll(data) {
+    need(data?.app === 'cosmo' && TABLES.every(t => Array.isArray(data[t])), "That isn't a file exported from Cosmo.")
+    need(data.version === VERSION, 'That file comes from another version of Cosmo.')
+    const settingsIn = cleanSettings({ ...data.settings })
+    try {
+      tx(() => {
+        db.exec('pragma defer_foreign_keys = on')
+        for (const t of TABLES.toReversed()) q(`delete from ${t}`).run()
+        for (const t of TABLES) {
+          const known = new Set(q(`select name from pragma_table_info('${t}')`).all().map(c => c.name))
+          for (const row of data[t]) {
+            const cols = Object.keys(row)
+            need(cols.length && cols.every(c => known.has(c)), 'That file has data Cosmo does not know.')
+            q(`insert into ${t}(${cols.join(', ')}) values (${cols.map(() => '?').join(', ')})`).run(...Object.values(row))
+          }
+        }
+        write('app', { ...settingsIn, youtubeKey: read('app', {}).youtubeKey ?? '' })
+        write('forest', data.forest ?? {})
+        write('forestState', data.forestState ?? {})
+        q("delete from settings where key in ('timer', 'fit')").run()
+      })
+    } catch (e) {
+      if (e instanceof UserError) throw e
+      throw new UserError(`That file couldn't be read: ${e.message}`)
+    }
+    return refit(true)
+  }
+
+  /** Stretches of days, given as [first, last]: what was studied, and what comes up for review in them. */
+  function log(ranges) {
+    for (const [a, b] of ranges) { day('first day')(a); day('last day')(b) }
+    const inside = d => ranges.some(([a, b]) => d >= a && d <= b), from = ranges.map(r => r[0]).sort()[0], to = ranges.map(r => r[1]).sort().at(-1)
+    return { sessions: sessions({ from, to }).filter(s => inside(s.day)), due: topics().filter(t => t.due && !t.paused && !t.away && inside(t.due)).map(({ id, title, subject, status, unseen, lastDay, recall, due }) => ({ id, title, subject, status, unseen, lastDay, recall, due })) }
+  }
+  const session = id => { const [s] = sessionRows('s.id = ?', id); need(s, 'That session no longer exists.', 404); return s }
+
+  function rows() { const all = events(); return { sessions: q('select * from sessions order by started_at').all(), events: all, topics: topics(all).filter(t => !t.away) } }
+
+  return {
+    db, read, write, now, today, settings, saveSettings,
+    subjects, topics, topic, outlooks, room, addSubject, editSubject, removeSubject, addTopic, editTopic, removeTopic, todos, todo, addTodo, orderTodos, removeTodo,
+    goals, goal, videos, addGoal, editGoal, orderGoals, removeGoal, addVideos, estimateGoal, lastTopic, lastSolved,
+    sessions, log, session, saveSession, removeSession, takeIn, marks, mark, unmark, exportAll, importAll, rows,
+    memory: () => ({ ...params(), curves: curves(params()) }), model: () => createModel(params()), refit, settled: () => fitting ?? Promise.resolve(), gradeOf: r => gradeOf(r, settings().cuts),
+  }
+}

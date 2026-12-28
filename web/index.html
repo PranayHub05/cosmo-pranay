@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmo</title>
+<meta name="theme-color" content="#f5f7f2">
+<link rel="icon" href="/app/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="stylesheet" href="/forest/forest.css">
+<link rel="stylesheet" href="/app/style.css">
+<script type="importmap">{ "imports": { "preact": "/lib/preact.mjs", "preact/hooks": "/lib/hooks.mjs", "htm": "/lib/htm.mjs", "htm/preact": "/lib/htm-preact.mjs" } }</script>
+<script src="/forest/forest.bundle.js" defer></script>
+<script type="module" src="/app/main.js"></script>
+</head>
+<body>
+<header id="bar"></header>
+<!-- The forest lays itself out beside, above or behind a table inside a <center>, as on Anki's own screens. -->
+<center id="page"></center>
+<!-- A video plays on while the screens change, and only stays alive if it is never moved: so it has a place of its own. -->
+<div id="player"></div>
+<main id="screen"></main>
+<div id="over"></div>
+<noscript>Cosmo needs JavaScript.</noscript>
+</body>
+</html>

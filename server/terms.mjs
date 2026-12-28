@@ -1,0 +1,147 @@
+// Other words for each topic of the syllabus, so that the search bars find it by what you would type: "tlb" is Virtual memory.
+// Nothing else uses them. Add your own between the quotes, with commas between. A word also covers its longer forms: "semaphore" has "semaphores".
+const TERMS = {
+  // Engineering Mathematics
+  'Propositional logic': 'proposition, tautology, contradiction, truth table, implication, inference, logical equivalence, cnf, dnf, contrapositive, satisfiab',
+  'First order logic': 'predicate, quantifier, first order, fol, well formed formula',
+  'Sets, relations and functions': 'set theory, power set, relation, equivalence relation, reflexive, symmetric, transitive, function, injective, surjective, bijective, one to one, onto, closure of relation, cartesian product',
+  'Partial orders and lattices': 'totally ordered, partial order, poset, hasse, lattice, total order, chain and antichain, maximal element, join and meet, boolean lattice',
+  'Monoids and groups': 'group in, group theory, monoid, semigroup, abelian, subgroup, cyclic group, coset, lagrange, algebraic structure, algebraic system, order of element, isomorphism of groups',
+  'Graphs: connectivity': 'graph theory, connected graph, connectivity, cut vertex, cut edge, bridge, articulation, degree sequence, havel, handshaking, euler, hamilton, planar, complement of graph, regular graph, bipartite, walk trail path, isomorphic graph',
+  'Graphs: matching and colouring': 'matching, colouring, coloring, chromatic, vertex cover, edge cover, independent set, hall theorem, covering number, clique',
+  'Counting': 'combinatorics, permutation, combination, pigeonhole, inclusion exclusion, derangement, counting, binomial coefficient, distribution of objects, stars and bars, catalan',
+  'Recurrence relations': 'recurrence, homogeneous recurrence, characteristic equation of recurrence, fibonacci',
+  'Generating functions': 'generating function',
+  'Matrices and determinants': 'matrix, matrices, determinant, inverse of matrix, adjoint, rank of matrix, rank of a matrix, trace, symmetric matrix, orthogonal matrix, echelon',
+  'Systems of linear equations': 'system of linear, linear equation, homogeneous equation, consistency, gauss elimination, vector space, linear independence, linearly independent, null space, basis and dimension',
+  'Eigenvalues and eigenvectors': 'eigen, cayley hamilton, characteristic equation, characteristic polynomial, diagonaliz',
+  'LU decomposition': 'lu decomposition, lu factor, crout, doolittle',
+  'Limits, continuity and differentiability': 'limit, continuity, continuous function, differentiab, l hospital, lhospital, derivative',
+  'Maxima and minima': 'maxima, minima, critical point, saddle point, increasing and decreasing, extremum',
+  'Mean value theorem': 'mean value theorem, rolle, lagrange mean, cauchy mean, taylor',
+  'Integration': 'integra, area under, definite integral, improper integral',
+  'Random variables': 'random variable, expectation, expected value, probability density, pdf and cdf, cumulative distribution, joint distribution, covariance, moment generating',
+  'Uniform, normal and exponential distributions': 'uniform distribution, normal distribution, gaussian, exponential distribution, continuous distribution',
+  'Poisson and binomial distributions': 'poisson, binomial distribution, bernoulli, geometric distribution, discrete distribution',
+  'Mean, median, mode and standard deviation': 'median, standard deviation, variance, mean and mode, statistics',
+  'Conditional probability and Bayes theorem': 'conditional probability, bayes, total probability, independent events, basic probability, probability',
+
+  // Digital Logic
+  'Boolean algebra': 'xnor, sum of product, product of sum, canonical, boolean algebra, boolean function, logic gate, universal gate, nand, nor gate, xor, de morgan, demorgan, duality, functionally complete, functional completeness, sop and pos, canonical form, self dual',
+  'Minimization: algebraic, Karnaugh map, tabular method': 'k map, kmap, karnaugh, minimization, minimisation, quine, tabular, prime implicant, don t care',
+  'Combinational circuits': 'combinational, multiplexer, mux, demultiplexer, decoder, encoder, half adder, full adder, subtractor, comparator, parity generator, code converter, hazard in circuit, rom, pla, carry look ahead, ripple carry',
+  'Sequential circuits': 'sequential circuit, flip flop, flipflop, latch, counter, register, shift register, race around, finite state machine, mealy, moore, excitation table, ring counter, johnson counter, setup time',
+  'Number representation and arithmetic: fixed point': 'complementary code, number system, base conversion, 1s complement, 2s complement, 1 s complement, 2 s complement, signed number, signed magnitude, bcd, excess 3, gray code, overflow, fixed point, binary arithmetic, booth, radix',
+  'Number representation and arithmetic: floating point': 'floating point, ieee 754, mantissa, biased exponent, normalized form, denormal',
+
+  // Computer Organization and Architecture
+  'Instruction set and addressing modes': 'instruction, register organi, accumulator, general purpose register, general register, von neumann, program control, addressing mode, instruction format, instruction set, machine instruction, risc, cisc, opcode, zero address, stack organi, instruction cycle, expanding opcode, assembly',
+  'Design of the ALU': 'common bus, types of bus, buses, alu, arithmetic logic unit, datapath, data path, booth multiplier, register transfer, bus organi',
+  'Control unit: hardwired and microprogrammed': 'control unit, hardwired, microprogram, micro program, micro operation, microinstruction, micro instruction, control word, horizontal and vertical',
+  'Memory interfacing and hierarchy performance': 'memory hierarchy, memory interfac, locality of reference, average memory access, amat, effective access time, main memory, ram chip, simultaneous access, hierarchical access, secondary storage, ram and rom, memory organi',
+  'Cache memory mapping': 'cache, direct mapping, set associative, associative mapping, write back, write through, hit ratio, conflict miss, compulsory miss, tag bit, multilevel cache',
+  'I/O interface: interrupts and DMA': 'dma, direct memory access, interrupt, programmed i o, i o interface, input output, daisy chain, cycle stealing, memory mapped, isolated i o, polling',
+  'Instruction pipelining': 'pipeline, pipelining, speed up, speedup, throughput of pipeline, efficiency of pipeline, stage delay, amdahl, flynn',
+  'Pipeline hazards': 'hazard, data dependency, structural hazard, control hazard, data hazard, raw war waw, branch prediction, operand forwarding, stall, branch penalty, bubble',
+
+  // Programming and Data Structures
+  'Programming in C': 'c programming, c language, pointer, storage class, call by value, call by reference, structure and union, loop, operator precedence, static variable, scope, dynamic scoping, static scoping, string in c, format specifier, dangling, malloc, function pointer, recursion in c',
+  'Recursion': 'recursi, tail recursion, tower of hanoi, activation tree',
+  'Arrays': 'array, row major, column major, sparse matrix, lower triangular, two dimensional',
+  'Stacks and queues': 'stack, queue, infix, postfix, prefix expression, circular queue, deque, expression evaluation, balanced parenthes',
+  'Linked lists': 'linked list, linklist, link list, doubly linked, circular linked, singly linked',
+  'Trees': 'almost complete, introduction to tree, binary tree, tree traversal, inorder, preorder, postorder, tree construction, expression tree, height of tree, full binary, complete binary tree, n ary tree, threaded, tree',
+  'Binary search trees': 'binary search tree, bst, avl, balanced tree, rotation, red black',
+  'Binary heaps': 'heap, priority queue, heapify, max heap, min heap, build heap',
+  'Graphs': 'adjacency list, adjacency matrix, graph representation, representation of graph',
+
+  // Algorithms
+  'Searching': 'linear search, binary search, searching, interpolation search',
+  'Sorting': 'sorting, bubble sort, insertion sort, selection sort, merge sort, quick sort, quicksort, mergesort, heap sort, heapsort, radix sort, counting sort, bucket sort, shell sort, stable sort, inversion',
+  'Hashing': 'hashing, hash function, hash table, collision, linear probing, quadratic probing, double hashing, chaining, open addressing, load factor',
+  'Asymptotic worst case time and space complexity': 'recurrence relation, time complexit, analyze an algorithm, analyse an algorithm, asymptotic, time complexity, space complexity, big o, big oh, big omega, theta notation, master theorem, master method, substitution method, recursion tree, recurrence tree, worst case, amortized, analysis of algorithm, comparison of function',
+  'Greedy algorithms': 'greedy, knapsack fractional, fractional knapsack, job sequencing, huffman, optimal merge, activity selection, interval scheduling',
+  'Dynamic programming': 'dynamic programming, 0 1 knapsack, 0 1 knap, longest common subsequence, lcs, matrix chain, optimal binary search, subset sum, multistage graph, sum of subset, travelling salesman, traveling salesman, edit distance, memoization',
+  'Divide and conquer': 'divide and conquer, strassen, max min, maximum subarray, closest pair, median of medians, karatsuba',
+  'Graph traversals': 'bfs, dfs, breadth first, depth first, graph traversal, topological, strongly connected, connected component, back edge',
+  'Minimum spanning trees': 'spanning tree, mst, prim, kruskal, cut property, union find, disjoint set',
+  'Shortest paths': 'shortest path, dijkstra, bellman, floyd, warshall, negative cycle, relaxation, johnson algorithm',
+
+  // Theory of Computation
+  'Regular expressions and finite automata': 'moore, mealy, automata, finite automat, dfa, nfa, regular expression, epsilon nfa, minimization of dfa, dfa minimization, moore machine, mealy machine, arden, transition diagram, deterministic, kleene, myhill, alphabet string language, thompson',
+  'Context-free grammars and push-down automata': 'ambiguous, unambiguous, grammar, context free grammar, cfg, pushdown, push down, pda, dpda, npda, chomsky normal, greibach, gnf, ambiguous grammar, ambiguity, parse tree, derivation, useless production, cyk',
+  'Regular and context-free languages': 'regular language, context free language, cfl, dcfl, closure propert, chomsky hierarchy, regular grammar, left linear, right linear, types of grammar',
+  'Pumping lemma': 'pumping lemma',
+  'Turing machines': 'recursive enumerable, recursive vs, turing, tm for, linear bounded, lba, recursive language, recursively enumerable, universal machine, context sensitive, church',
+  'Undecidability': 'undecidab, decidab, halting, post correspondence, pcp, rice theorem, reducib, countab',
+
+  // Compiler Design
+  'Lexical analysis': 'lexical, lexeme, token, scanner, phases of compiler, phase of compiler, symbol table, input buffering, lex tool',
+  'Parsing': 'ambiguous, unambiguous, derivation tree, cfg, grammar, parsing, parser, ll 1, lr 0, slr, clr, lalr, first and follow, first follow, first, follow, left recursion, left factoring, operator precedence parser, shift reduce, top down, bottom up, recursive descent, canonical',
+  'Syntax-directed translation': 'syntax directed, sdt, sdd, s attributed, l attributed, synthesized attribute, inherited attribute, annotated parse, semantic analysis, type checking',
+  'Runtime environments': 'runtime environment, run time environment, activation record, storage allocation, access link, control link, parameter passing, display',
+  'Intermediate code generation': 'intermediate code, three address, 3 address, quadruple, triples, syntax tree, dag, static single assignment, ssa, backpatching, target code, code generation',
+  'Local optimisation': 'code optimi, optimization, optimisation, peephole, loop invariant, strength reduction, dead code, constant folding, basic block, flow graph, register allocation, loop unrolling',
+  'Data flow analysis: constant propagation': 'constant propagation, data flow, dataflow, reaching definition, available expression, gen and kill',
+  'Data flow analysis: liveness': 'liveness, live variable',
+  'Common subexpression elimination': 'common subexpression, common sub expression, copy propagation',
+
+  // Operating System
+  'System calls': 'linker, loader, linux command, system call, fork, exec, kernel mode, user mode, dual mode, types of os, types of operating, introduction to operating, batch, multiprogram, time sharing, real time os, functions of operating',
+  'Processes and threads': 'process state, process concept, thread, process control block, pcb, context switch, process life, zombie, orphan, process vs, multithread, process diagram',
+  'Inter-process communication': 'inter process, interprocess, ipc, shared memory, message passing, pipe',
+  'Concurrency and synchronization': 'synchroni, semaphore, mutex, critical section, peterson, producer consumer, reader, dining, race condition, test and set, monitor, lock variable, concurren, bounded waiting, strict alternation, turn variable, sleeping barber, mutual exclusion, bakery',
+  'Deadlock': 'deadlock, banker, resource allocation graph, safe state, safe sequence, hold and wait, circular wait, livelock',
+  'CPU scheduling': 'multi level queue, multi level feedback, cpu schedul, process schedul, fcfs, first come first, shortest job, sjf, srtf, shortest remaining, round robin, priority schedul, turnaround, waiting time, arrival time, burst, gantt, multilevel queue, multilevel feedback, response ratio, hrrn, convoy, preemptive, pre emptive, starvation, dispatcher, long term',
+  'I/O scheduling': 'disk schedul, seek time, disk architecture, disk access, sstf, scan algorithm, c scan, cscan, look algorithm, c look, clook, rotational latency, rotational delay, transfer time, disk, sector, i o schedul, in disk',
+  'Memory management': 'memory management, partition, fragmentation, first fit, best fit, worst fit, next fit, contiguous memory, segmentation, compaction, swapping, buddy, degree of multiprogramming, logical address, physical address',
+  'Virtual memory': 'virtual memory, paging, page table, page fault, page replacement, demand paging, tlb, translation lookaside, thrashing, belady, lru, optimal page, inverted page, multilevel paging, 2 level paging, two level paging, working set, frame, need of paging, overlay',
+  'File systems': 'allocation method, file system, file allocation, linked allocation, indexed allocation, contiguous allocation, inode, directory structure, fat, free space, file attribute, unix file, file in operating, protection and security, protection security',
+
+  // Databases
+  'ER model': 'codd, er model, e r model, er diagram, e r diagram, entity, relationship, attribute type, cardinality, weak entity, participation, generalization, specialization, aggregation, dbms architecture, schema, 3 tier, three schema, data independence, introduction to dbms, file system vs, types of attribute, one to many, many to many, 1 to 1, 1 m',
+  'Relational algebra': 'relational algebra, projection, selection operat, cross product, division operat, natural join, set difference, union operation, rename operat, join operation, equi join, theta join, outer join, self join, joins',
+  'Tuple calculus': 'tuple calculus, tuple relational, relational calculus, domain calculus, trc, drc',
+  'SQL': 'structured query, sql, select query, group by, having, order by, nested query, correlated, subquer, sub query, aggregate function, exists, ddl, dml, trigger, cursor, view, alter command, delete drop truncate, pl sql, constraints in, like operat',
+  'Integrity constraints': 'integrity, primary key, foreign key, candidate key, super key, superkey, referential, alternate key, unique key, composite key, keys in',
+  'Normal forms': 'normal form, normali, functional dependenc, 1nf, 2nf, 3nf, bcnf, 4nf, 5nf, closure method, attribute closure, lossless, dependency preserv, minimal cover, canonical cover, armstrong, decomposition, equivalence of functional, multivalued dependenc, prime attribute',
+  'File organization': 'raid, file organi, blocking factor, spanned, unspanned, ordered file, heap file, record',
+  'Indexing: B and B+ trees': 'index, b tree, b plus, btree, order of b, dense, sparse index, primary index, secondary index, clustered index, clustering index, block pointer, isam',
+  'Transactions': 'transaction, acid, schedule, serializ, serialis, recoverab, cascading, cascadeless, conflict equivalent, view equivalent, precedence graph, commit, rollback, dirty read, write read conflict, read write conflict, write write conflict, lost update, recovery, log based, isolation level',
+  'Concurrency control': 'concurrency control, 2pl, two phase lock, 2 phase lock, timestamp, time stamp, shared exclusive, exclusive lock, lock protocol, locking protocol, strict 2pl, rigorous, conservative 2pl, thomas write, wait die, multiple granularity',
+
+  // Computer Networks
+  'Principles of layering': 'manchester, unicast, multicast, osi, tcp ip model, layer, layering, encapsulation, protocol stack, functionalities, topolog, hub, repeater, physical layer, transmission mode, simplex, types of network, lan man wan, introduction to computer network, networking device, router vs, cable',
+  'Circuit, packet and virtual circuit switching': 'circuit switching, packet switching, virtual circuit, datagram, message switching, switching technique, store and forward',
+  'Performance metrics': 'bandwidth, throughput, latency, propagation delay, transmission delay, transmission time, propagation time, round trip, bandwidth delay, delay, performance metric, link utilization, line efficiency',
+  'Error detection': 'error detection, error correction, crc, cyclic redundancy, checksum, parity, hamming, hamming distance, bit stuffing, byte stuffing, framing, character count',
+  'Medium access control': 'medium access, mac protocol, mac sub, aloha, csma, token, access control, multiple access, polling, data link layer, tdma, back off, backoff',
+  'Ethernet': 'ethernet, 802 3, 802 11, mac address, lan technolog, bridge, switch, switches, spanning tree protocol, collision domain, vlan, wifi, token ring, frame format',
+  'Distance vector and link state routing': 'routing, distance vector, link state, rip, ospf, bgp, count to infinity, split horizon, flooding, routing table, routing protocol, border gateway',
+  'IPv4 fragmentation': 'ipv4 header, fragment, ip header, mtu, ipv6, identification flag, ttl, time to live, ip datagram, options and padding, header format of ip, network layer',
+  'CIDR notation': 'cidr, subnet, supernet, classless, classful, class a, class b, class c, class d, class e, ip address, ipv4 address, vlsm, network id, block of address, special address, subnet mask, default mask',
+  'Network address translation': 'nat, network address translation, arp, rarp, dhcp, icmp, address resolution, private ip, bootp, private address',
+  'TCP flow control': 'stop and wait, sliding window, go back n, selective repeat, arq, flow control in data link, tcp, udp, tcp header, transport layer, three way handshake, 3 way handshake, connection establishment, connection termination, sequence number, wrap around, flow control, silly window, persistent timer, tcp connection, retransmission, segment, port number, tcp vs udp, timer management',
+  'TCP congestion control': 'congestion, slow start, congestion avoidance, fast retransmit, fast recovery, additive increase, token bucket, leaky bucket, tcp reno, tcp tahoe, traffic shaping, congestion window',
+  'Socket API': 'socket, bind and listen',
+  'DNS and HTTP': 'ipsec, vpn, ssl, tls, ping, cryptography, dns, http, smtp, ftp, application layer, domain name, email, pop3, imap, url, cookies, proxy, persistent http, web cache, telnet, snmp, firewall, cryptograph, rsa, digital signature, network security, public key',
+
+  // General Aptitude
+  'English grammar': 'grammar, tense, article, preposition, subject verb, adjective, noun, conjunction, error spotting, sentence correction, sentence completion, voice',
+  'Vocabulary: words, idioms and phrases': 'vocabulary, idiom, phrase, synonym, antonym, phrasal verb, words in context, one word substitution',
+  'Reading comprehension': 'comprehension, passage, reading comprehension, critical reasoning',
+  'Narrative sequencing': 'sequencing, para jumble, parajumble, jumbled, sentence arrangement',
+  'Data interpretation': 'data interpretation, bar graph, pie chart, bar chart, line graph, data graph, tables',
+  'Ratios, percentages, powers, exponents and logarithms': 'ratio, percentage, proportion, profit, loss, interest, exponent, logarithm, power, mixture, alligation, average, partnership, ages, time and work, pipes and cistern, speed distance, speed and distance, time speed, boats, trains, numbers, hcf, lcm, divisib, remainder, simplification',
+  'Permutations, combinations and series': 'series, progression, arithmetic progression, geometric progression, number series, permutation, combination, sequence and series',
+  'Mensuration and geometry': 'mensuration, geometry, area, volume, triangle, circle, quadrilateral, coordinate, polygon, trigonometry, height and distance',
+  'Elementary statistics and probability': 'probability, elementary statistics, mean, venn diagram, dice, cards, coins',
+  'Logic: deduction and induction': 'deduction, induction, syllogism, logical reasoning, statement and conclusion, statement and assumption, course of action, puzzle, seating arrangement, logic',
+  'Analogy': 'analogy, odd one out, classification',
+  'Numerical relations and reasoning': 'numerical relation, numerical reasoning, coding decoding, number puzzle, clock, calendar, blood relation, direction sense, ranking, quantitative reasoning',
+  'Transformation of shapes': 'transformation, rotation, mirror image, water image, scaling, translation, reflection, assembling, grouping, spatial',
+  'Paper folding, cutting and patterns': 'paper folding, paper cutting, folding, pattern, 2 d and 3 d, 3d, cube, figure',
+}
+
+/** The words that find a topic, besides its name. */
+export const alsoCalled = name => TERMS[name] ?? ''
