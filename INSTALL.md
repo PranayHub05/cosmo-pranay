@@ -209,6 +209,15 @@ when you start a playlist, not before.
 **If a playlist can't be read:** Cosmo reads playlists the way YouTube's own page does, which YouTube can change at any time.
 Then type the playlist's length by hand, or enter a free YouTube Data API key in Settings → Advanced.
 
+## A new version
+
+1. Try every change on this computer first. `npm run demo` opens Cosmo in the browser with made-up data.
+2. When it is as it should be: `npm test`, then `npm run app:try` for the app itself.
+3. Give it a number with `npm version 1.1.0 --no-git-tag-version`, write in `CHANGELOG.md` what is new, and put the number on the website (`site/index.html`).
+   A test checks that all three agree.
+4. Commit, and push the tag, `v1.1.0`. GitHub tries the installer out and puts it up for download, with that part of the changelog as its text.
+5. Once it is there, push `main`. The website follows by itself.
+
 ## Where things are
 
     desktop/main.mjs      the app's window; program.mjs runs the program below beside it
@@ -234,6 +243,7 @@ Then type the playlist's length by hand, or enter a free YouTube Data API key in
     tools/icon.mjs        draws the app's icon; try-installer.ps1 installs, updates and removes Cosmo on GitHub's computers
     site/                 the page with the download, https://cosmo-gate.vercel.app; vercel.json says how Vercel serves it
     docs/                 the pictures in the README
+    CHANGELOG.md          what is new in each version; tools/changes.mjs gives a release its part of it
     .github/workflows/    release.yml: a push that changes the app is tested on GitHub's computers, installer included; a tag such as v1.0.0 also puts it up for download
     test/                 the tests
 

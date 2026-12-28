@@ -9,7 +9,7 @@ Pick a topic, study it, and see it again before you forget it.
 
 <a href="https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo-Setup.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/download-dark.webp"><img src="docs/download-light.webp" width="296" alt="Download for Windows"></picture></a>
 
-Free · Windows 10 or 11 · no account · [How to install](INSTALL.md)
+Free · Windows 10 or 11 · no account · [How to install](INSTALL.md) · [What’s new](CHANGELOG.md)
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.webp"><img src="docs/hero-light.webp" alt="Cosmo while you study: a large clock with 1:12:39 left on Memory management, in front of a forest in pixel art"></picture>
 
