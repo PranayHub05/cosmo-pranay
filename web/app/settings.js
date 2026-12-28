@@ -2,6 +2,7 @@
 import { api, duration, firstWeekday, html, localDay, percent, useData, useEffect, useRef, useState, weekdayName, whenOf } from './lib.js'
 import { Button, Choice, Field, Num, Switch, Time, ask, attempt, failed, toast } from './ui.js'
 import { openForestSettings } from './forest-settings.js'
+import { Figures } from './charts.js'
 import { chime } from './sound.js'
 
 const Section = ({ title, text, children }) => html`<section class="card settings"><div><h2>${title}</h2>${text && html`<p class="faint">${text}</p>`}</div><div class="stack">${children}</div></section>`
@@ -14,6 +15,18 @@ function Text({ value, onSave, ...rest }) {
 }
 
 const Slide = ({ label, value, min, max, step, show, onChange }) => { const [v, set] = useState(value); useEffect(() => set(value), [value]); return html`<label class="field"><span class="label">${label}: ${show(v)}</span><input type="range" min=${min} max=${max} step=${step} value=${v} onInput=${e => set(Number(e.target.value))} onChange=${() => onChange(v)} /></label>` }
+
+/** Which Cosmo this is, and whether there is a newer one. */
+function About({ version }) {
+  const [found, set] = useState(null), [busy, wait] = useState(false)
+  async function look() { wait(true); set(null); try { set(await api('POST', '/update/check')) } catch (e) { failed(e) } wait(false) }
+  return html`<${Figures} list=${[['Version', version ?? '–'], ['Owner', html`<a href="https://github.com/dan-gsh" target="_blank" rel="noreferrer">dan-gsh</a>`], ['Licence', html`<a href="/LICENSE" target="_blank">AGPL-3.0</a>`]]} />
+    <p class="hint">Cosmo is free software. <a href="https://github.com/dan-gsh/cosmo" target="_blank" rel="noreferrer">Its source</a> is on GitHub.</p>
+    <div class="row"><${Button} busy=${busy} onClick=${look}>Check for updates<//><span role="status">${busy ? 'Looking…' : found && (!found.latest ? 'You have the newest version.'
+      : found.ready ? `Cosmo ${found.latest} is ready. It installs when you close Cosmo.`
+      : found.coming ? `There is a newer one, ${found.latest}. Cosmo fetches it now, and Today says when it is ready.`
+      : html`There is a newer one, ${found.latest}. <a href="https://github.com/dan-gsh/cosmo/releases/latest" target="_blank" rel="noreferrer">Download it</a>`)}</span></div>`
+}
 
 const GRADES = [['again', 'forgotten', 'It starts over, and comes back within days.'], ['hard', 'hard', 'The next gap grows only a little.'], ['good', 'good', 'The gap grows as planned.']]
 function Cuts({ cuts, onChange }) {
@@ -102,6 +115,6 @@ export function Settings() {
       ${v.youtubeKeySet && html`<div class="row"><${Button} kind="quiet" icon="trash" onClick=${() => save({ youtubeKey: '' })}>Forget the key<//></div>`}
     <//>
     </div></details>
-    <p class="small faint">The forest and its heatmap are <a href="https://github.com/baraklevy20/memory-forest" target="_blank" rel="noreferrer">Memory Forest</a> by Barak Levy (<a href="/forest/LICENSE" target="_blank">MIT licence</a>). Scheduling by <a href="https://github.com/open-spaced-repetition" target="_blank" rel="noreferrer">Open Spaced Repetition</a>. The questions are <a href="https://gateoverflow.in" target="_blank" rel="noreferrer">GATE Overflow</a>’s; their books are read with <a href="https://mupdf.com" target="_blank" rel="noreferrer">MuPDF</a>. Set in Atkinson Hyperlegible Next, by the Braille Institute.</p>
-    <p class="small faint">Cosmo ${files?.version} by dan-gsh, free software under the <a href="/LICENSE" target="_blank">AGPL</a>. <a href="https://github.com/dan-gsh/cosmo" target="_blank" rel="noreferrer">Its source</a> is on GitHub.</p>`
+    <${Section} title="About Cosmo"><${About} version=${files?.version} /><//>
+    <p class="small faint">The forest and its heatmap are <a href="https://github.com/baraklevy20/memory-forest" target="_blank" rel="noreferrer">Memory Forest</a> by Barak Levy (<a href="/forest/LICENSE" target="_blank">MIT licence</a>). Scheduling by <a href="https://github.com/open-spaced-repetition" target="_blank" rel="noreferrer">Open Spaced Repetition</a>. The questions are <a href="https://gateoverflow.in" target="_blank" rel="noreferrer">GATE Overflow</a>’s; their books are read with <a href="https://mupdf.com" target="_blank" rel="noreferrer">MuPDF</a>. Set in Atkinson Hyperlegible Next, by the Braille Institute.</p>`
 }

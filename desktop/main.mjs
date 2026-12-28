@@ -36,6 +36,7 @@ function run() {
     else if (m.open) /\.db$/.test(m.open) ? shell.showItemInFolder(m.open) : shell.openPath(m.open)
     else if (m.link) outside(m.link)
     else if (m.updates !== undefined) updates?.want(m.updates)
+    else if (m.look) updates?.look()
     else if (m.restart) { again = true; window?.close() }
     else if (m.busy !== undefined) busy = m.busy
     else if (m.front) front()
