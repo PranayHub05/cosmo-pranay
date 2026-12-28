@@ -5,6 +5,14 @@
 # GATE Overflow's questions and books are theirs: Cosmo gets them from GATE Overflow, never from here
 /pyq/
 /resources/
-# The add-on the forest comes from, as downloaded. What is used of it is in web/forest and web/forest-art
+# Books, other people's software, and anybody's study record, wherever they lie. What is used of the Memory Forest add-on is in web/forest and web/forest-art
+*.pdf
+*.zip
+*.7z
+*.rar
+*.exe
+*.msi
 *.ankiaddon
+*.apkg
+*.db
 /.claude/
