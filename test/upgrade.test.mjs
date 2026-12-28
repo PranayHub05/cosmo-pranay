@@ -27,7 +27,7 @@ function all(file) {
   const db = new DatabaseSync(file, { readOnly: true })
   try { return { version: db.prepare('pragma user_version').get().user_version, tables: Object.fromEntries(db.prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' order by name").all().map(t => [t.name, db.prepare(`select * from ${t.name}`).all().map(r => ({ ...r }))])) } } finally { db.close() }
 }
-const before = dir => (existsSync(dir) ? readdirSync(dir).filter(f => f.startsWith('before-update-')) : [])
+const before = dir => (existsSync(dir) ? readdirSync(dir).filter(f => f.startsWith('before-update-') || f === 'not-updated.db') : [])
 
 test('this version has left its data file for all that come after it', () => {
   assert.ok(released.includes(about.version), `run: node tools/sample.mjs, for ${about.version}`)
@@ -72,7 +72,9 @@ for (const version of released) {
   })
 }
 
-for (const version of released) test(`what a step after ${version} changes without saying so is undone`, () => {
+// Files that are laid out the same have the same to lose: the newest of each kind will do.
+const kinds = [...new Map(released.map(v => [Number(/user_version ?= ?(\d+)/i.exec(sql(v))[1]), v])).values()]
+for (const version of kinds) test(`what a step after ${version} changes without saying so is undone`, () => {
   const wrong = { "update topics set notes = ''": /topics\.notes/, 'update session_topics set rating = 3 where rating > 3': /session_topics\.rating/, 'update attempts set answer = null': /./, "update marks set name = 'x'": /marks\.name/, "update settings set value = '{}' where key = 'forest'": /settings\.forest/,
     "delete from settings where key = 'app'": /settings\.app/, 'delete from marks': /rows of marks/, 'delete from todos': /rows of todos/, 'drop table marks': /marks/, 'alter table goals drop column author': /goals\.author/, "alter table goals rename column author to writer": /goals\.author/, 'update sessions set focus_s = focus_s + 1': /sessions\.focus_s/ }
   for (const [sql, why] of Object.entries(wrong)) withFile(version, ({ file, keep }) => {

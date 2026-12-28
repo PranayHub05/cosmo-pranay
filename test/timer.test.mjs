@@ -156,6 +156,49 @@ test('a block is never about something that is gone', () => {
   assert.throws(() => act('set', { topic_id: other.id }), { message: 'That topic no longer exists.', status: 404 })
   assert.throws(() => act('set', { topic_id: String(t.id) }), { message: 'That topic no longer exists.', status: 404 })
   store.removeGoal(id)
-  assert.throws(() => act('set', { note: 'x' }), { message: 'That goal no longer exists.', status: 404 })
-  assert.deepEqual([timer.current().topic_id, act('set', { goal_id: null }).state.goal_id], [t.id, null])
+  assert.deepEqual([timer.current().topic_id, timer.current().goal_id, act('set', { note: 'x' }).state.goal_id], [t.id, null, null], 'deleting it takes it off the block')
+  assert.throws(() => act('set', { goal_id: id }), { message: 'That goal no longer exists.', status: 404 })
+})
+
+test('a book, a topic or a playlist deleted while its clock runs: the block is saved without it', () => {
+  const { store, act, pass, log, timer } = open(), [t] = store.topics(), book = title => store.addGoal({ kind: 'book', title, total: 100 }).id, id = book('Galvin'), todo = store.addTodo({ kind: 'study', goal_id: id })
+  act('start', { todo_id: todo.id, topic_id: t.id }); const { rev } = timer.current(); pass(30); store.removeGoal(id); store.removeTopic(t.id)
+  assert.deepEqual([timer.current().goal_id, timer.current().topic_id, timer.current().todo_id, timer.current().rev > rev], [null, null, null, true])
+  assert.equal(book('Another'), id, 'numbers are used again'); act('finish')
+  assert.deepEqual(log().map(s => [s.goal_id, s.focus_s, s.topics.length]), [[null, 1800, 0]])
+  act('back'); pass(10); store.removeSubject(store.subjects()[0].id); act('stop'); assert.equal(log()[0].focus_s, 2400)
+  const list = store.addGoal({ kind: 'playlist', title: 'P', items: [{ id: 'a', title: 'A', seconds: 3600 }] }).id, { state } = act('start', { goal_id: list }); assert.ok(state.video)
+  act('resume'); pass(0.2); act('watch', { item_id: state.video.item_id, from: 0, to: 12 }); store.removeGoal(list)
+  assert.deepEqual([timer.current().video, timer.current().watched, timer.current().goal_id], [undefined, undefined, null]); pass(20); act('stop'); assert.equal(log()[0].goal_id, null)
+})
+
+test('ten more minutes are added to a time you put right in the break', () => {
+  const { store, act, pass, log } = open(), time = () => log().map(s => s.focus_s / 60)
+  act('start'); pass(60); const { saved } = act('finish'); store.saveSession({ focus_s: 1200, note: 'half of it asleep' }, saved.id); pass(1)
+  act('back'); pass(10); act('finish'); assert.deepEqual([time(), log()[0].note], [[31], 'half of it asleep'], 'twenty, the break and the ten')
+  act('back'); pass(5); act('stop'); assert.deepEqual(time(), [36])
+})
+
+test('the computer’s clock set back takes nothing away from a block', () => {
+  const { act, pass, log, timer } = open()
+  act('start'); pass(15); act('pause'); pass(5); act('resume'); pass(10); act('seen'); pass(-120); act('seen'); pass(5); act('stop')
+  assert.deepEqual([log()[0].focus_s, log()[0].lost_s, log()[0].ended_at - log()[0].started_at], [1800, 300, 35 * MIN])
+  act('start'); pass(30); act('finish'); pass(-60); assert.equal(timer.current().phase, 'break'); act('back'); pass(5); act('stop'); assert.equal(log().reduce((n, s) => n + s.focus_s, 0), 1800 + 2100)
+})
+
+test('a block of more than 16 hours is saved with 16', () => {
+  const { act, pass, log, timer } = open({ atZero: 'overtime' })
+  act('start'); pass(17 * 60); const { saved } = act('finish'); assert.deepEqual([saved.most, log()[0].focus_s, timer.current().phase], [57_600, 57_600, 'break'])
+})
+
+test('the session and the clock are written together, or neither', () => {
+  const { store, act, pass, log, timer } = open(), { write } = store
+  act('start'); pass(30); store.write = () => { throw new Error('the power went') }
+  assert.throws(() => act('stop'), /power/); assert.equal(log().length, 0); store.write = write
+  assert.equal(timer.current().phase, 'focus'); act('stop'); assert.deepEqual(log().map(s => s.focus_s), [1800])
+})
+
+test('a distraction still being typed when the block ends goes along', () => {
+  const { act, pass, log } = open()
+  act('start'); pass(20); act('stop', { parked: ' call the bank ' }); assert.deepEqual([log()[0].distractions, log()[0].note], [1, '- call the bank'])
 })

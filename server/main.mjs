@@ -1,11 +1,11 @@
 // Cosmo's program: it opens the data file, keeps a daily copy of it, and serves the screens to this computer only.
 // The app starts it beside its window (desktop/program.mjs). Run by itself it serves a browser: npm run demo, or npm run dev.
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { openDb } from './db.mjs'
-import { createCopies } from './copies.mjs'
+import { makeFolder, openDb } from './db.mjs'
+import { beginWith, createCopies, lostData } from './copies.mjs'
 import { createStore } from './store.mjs'
 import { createTimer } from './timer.mjs'
 import { createForest } from './forest/forest.mjs'
@@ -29,10 +29,14 @@ const listen = (web, port, last = port + 10) => new Promise((done, fail) => {
  * `port` is any free one unless you say so: 4747 is that of the installed app, and only the app may take it. `data` is the folder for everything Cosmo writes, `bank` the file with the questions, `copies` the folder for the daily copies until
  * you choose another. `desk` is what only the app can do: come to the front, open a folder, ask for one, open a link, wear the theme, install a newer version. A demo is a made-up
  * year in memory.
+ * When the data file is gone or empty and there are copies, it doesn't begin with a blank one: the error has the newest copy as `lost`, and `without` says what to do, 'copy' or 'new'.
  */
-export async function start({ data, bank, copies: folder = join(data, 'backups'), port = 0, demo = false, desk = null }) {
-  if (!demo) mkdirSync(data, { recursive: true })
-  const file = join(data, 'cosmo.db'), first = demo || !existsSync(file), db = openDb(demo ? ':memory:' : file, { keep: join(data, 'backups') }), clock = { skew: 0 }, store = createStore(db, { clock: () => Date.now() + clock.skew }), weather = createWeather(store), questions = openBank(bank)
+export async function start({ data, bank, copies: folder = join(data, 'backups'), port = 0, demo = false, desk = null, without = null }) {
+  if (!demo) makeFolder(data)
+  const file = join(data, 'cosmo.db'), lost = demo ? null : lostData(file, [folder, join(data, 'backups')]), empty = demo || !(statSync(file, { throwIfNoEntry: false })?.size > 0)
+  if (lost && !['copy', 'new'].includes(without)) throw Object.assign(new Error(`Your data file is ${statSync(file, { throwIfNoEntry: false }) ? 'empty' : 'missing'}: ${file}`), { lost })
+  if (!demo && empty) beginWith(without === 'copy' ? lost?.path : null, file)
+  const first = empty && !(lost && without === 'copy'), db = openDb(demo ? ':memory:' : file, { keep: join(data, 'backups') }), clock = { skew: 0 }, store = createStore(db, { clock: () => Date.now() + clock.skew }), weather = createWeather(store), questions = openBank(bank)
   if (demo) await (await import('./demo.mjs')).fillDemo(store, clock, questions) // the app is built without it
   const copies = demo ? null : createCopies({ db, store, file, folder, beside: join(data, 'backups') }), daily = copies && setInterval(copies.keep, HOUR).unref()
   const version = createVersion(store, { version: about.version, first })
@@ -67,7 +71,7 @@ if (import.meta.main) {
   // Two of them writing one data file would be asking for trouble: if Cosmo is running, show that one.
   if (await fetch(`${running}api/ping`, { signal: AbortSignal.timeout(1500) }).then(r => r.json()).then(b => b.app === 'cosmo').catch(() => false)) { console.log(`Cosmo is already running at ${running}`); show(running) } else {
     if (demo) console.log('Making up a year of study. This takes a few seconds.')
-    const cosmo = await start({ data, bank: here('../pyq/questions.db'), port, demo }).catch(e => { console.error(`Could not start: ${e.message}`); process.exit(1) })
+    const cosmo = await start({ data, bank: here('../pyq/questions.db'), port, demo, without: ['copy', 'new'].find(w => process.argv.includes(`--${w}`)) }).catch(e => { console.error(`Could not start: ${e.message}${e.lost ? `\nThe newest copy is from ${e.lost.day}: ${e.lost.path}\nStart again with --copy to go on from it, or with --new to begin with nothing.` : ''}`); process.exit(1) })
     console.log(`Cosmo is running at ${cosmo.url}\n${demo ? 'This is a demo with made-up data. Nothing you do here is kept.' : `Your data: ${join(data, 'cosmo.db')}`}\nClose this window to stop it.`)
     show(cosmo.url)
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => cosmo.close().then(() => process.exit(0)))

@@ -19,9 +19,10 @@ const NEW_FOREST = 7, HELL_DAYS = 30
 
 export function createForest(store, weather) {
   const config = () => ({ ...FOREST_DEFAULTS, ...store.read('forest', {}) })
-  const state = () => store.read('forestState', {}), keep = patch => store.write('forestState', { ...state(), ...patch })
+  const state = () => store.read('forestState', {}), keep = patch => store.together(() => store.write('forestState', { ...state(), ...patch }))
 
-  function save(patch) {
+  const save = patch => store.together(() => saved(patch))
+  function saved(patch) {
     const next = { ...config(), ...cleanForest(patch) }
     if (patch.nature || patch.natureCustom) next.natureCustom = nature.cleanCustom(next.nature, next.natureCustom)
     if (patch.streakWeek != null && patch.streakWeek !== config().streakWeek && patch.streakWeekSince === undefined) next.streakWeekSince = store.today()

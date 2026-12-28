@@ -173,9 +173,33 @@ test('a playlist counts hours, whatever was watched, and new videos make it long
   assert.deepEqual([store.goal(id).total, done(), store.goals()[0].next], [3600, 600, null])
   study(27, 10, { goal_id: id, topic_id: topic, from_at: 2, to_at: 3 })
   assert.deepEqual([done(), store.goal(id).sessions[0].from_at, store.goal(id).last_topic], [1500, null, topic], 'ten minutes at 1.5x is fifteen of video')
-  assert.equal(store.addVideos(id, [...videos, { id: 'v3', title: 'L4', seconds: 60 }]).added, 1)
+  assert.deepEqual(store.followPlaylist(id, [...videos, { id: 'v3', title: 'L4', seconds: 60 }]), { added: 1, removed: 0 })
   assert.deepEqual(store.goal(id).items.map(i => [i.position, i.title]), [[1, 'L1'], [2, 'L2'], [3, 'L3'], [4, 'L4']])
   assert.equal(store.goal(id).total, 3660)
+})
+
+test('a playlist follows YouTube: its order, its titles, and what is gone from it, unless it was watched', () => {
+  const { store, study } = open(), video = (n, title = `L${n}`) => ({ id: `v${n}`, title, seconds: 600 * n }), { id } = store.addGoal({ kind: 'playlist', title: 'OS', items: [1, 2, 3, 4].map(n => video(n)) }), ids = store.goal(id).items.map(i => i.id), now = () => store.goal(id).items.map(i => i.title)
+  study(27, 10, { goal_id: id, watched: [{ item_id: ids[1], from_s: 0, to_s: 300, at: 1 }] })
+  assert.deepEqual(store.followPlaylist(id, [video(4), video(3, 'Threads'), video(5)]), { added: 1, removed: 1 })
+  assert.deepEqual([now(), store.goal(id).total, store.goal(id).items.map(i => i.position)], [['L2', 'L4', 'Threads', 'L5'], 600 * (2 + 4 + 3 + 5), [1, 2, 3, 4]], 'the second was begun, the first never')
+  assert.deepEqual([store.goal(id).items[1].id, store.goal(id).plan.done], [ids[3], 300])
+  assert.deepEqual(store.followPlaylist(id, [video(4), video(3, 'Threads'), video(5)]), { added: 0, removed: 0 }); assert.throws(() => study(27, 9, { goal_id: id, watched: [{ item_id: 'x', from_s: 0, to_s: 3, at: 1 }] }), /not a part of a video/)
+})
+
+test('a day that begins at another hour moves all that was done around it', () => {
+  const { store, c } = open(at(27, 1)), topic = store.topics()[0].id; assert.equal(store.today(), '2026-12-26')
+  const todo = store.addTodo({ kind: 'review', topic_id: topic }); store.saveSession({ started_at: c.t - 600_000, focus_s: 600, topic_id: topic }); store.db.prepare("insert into attempts(question, topic_id, at, day, seconds, answer, correct) values (1, ?, ?, '2026-12-26', 9, 'A', 1)").run(topic, c.t)
+  store.saveSettings({ rollover: 0 })
+  assert.deepEqual([store.today(), store.todos().map(t => t.id), store.sessions({ from: '2026-12-27', to: '2026-12-27' }).length, store.db.prepare('select day from attempts').get().day], ['2026-12-27', [todo.id], 1, '2026-12-27'])
+})
+
+test('a book doesn’t end before the page you have read to, and questions stay solved when they are from another set', () => {
+  const { store, study } = open(), book = store.addGoal({ kind: 'book', title: 'Galvin', total: 100 }).id, sets = ['A', 'B'].map(title => store.addGoal({ kind: 'questions', title, total: 50 }).id)
+  study(27, 30, { goal_id: book, from_at: 1, to_at: 40 }); assert.throws(() => store.editGoal(book, { total: 39 }), /up to page 40/); store.editGoal(book, { total: 40 })
+  const { id } = study(27, 30, { goal_id: sets[0], amount: 10, correct: 7 }), row = () => (({ goal_id, amount, correct, kind }) => [goal_id, amount, correct, kind])(store.session(id))
+  store.saveSession({ goal_id: sets[1] }, id); assert.deepEqual(row(), [sets[1], 10, 7, 'questions']); store.saveSession({ goal_id: null, kind: 'questions' }, id); assert.deepEqual(row(), [null, 10, 7, 'questions'])
+  store.saveSession({ goal_id: book }, id); assert.deepEqual(row(), [book, 0, null, 'book']); assert.throws(() => store.orderGoals(['x']), /put in order/)
 })
 
 test('questions and plain hours', () => {
@@ -228,7 +252,9 @@ test('export and import give back the same data, without the API key', async () 
   assert.deepEqual(strip(JSON.parse(JSON.stringify(other.exportAll()))), strip(file))
   assert.deepEqual([other.goal(id).plan.done, other.todos().map(t => t.done)], [20, [true]])
   assert.throws(() => other.importAll({ ...file, sessions: [{ id: 1, evil: 2 }] }), /does not know/)
-  assert.throws(() => other.importAll({ ...file, session_topics: [{ session_id: 77, topic_id: 1 }] }), /couldn't be read/)
+  const { error } = console; console.error = () => {}; assert.throws(() => other.importAll({ ...file, session_topics: [{ session_id: 77, topic_id: 1 }] }), e => /couldn’t be read/.test(e.message) && !/constraint/i.test(e.message)); console.error = error
+  const with1 = (table, more) => ({ ...file, [table]: file[table].map((r, i) => (i ? r : { ...r, ...more })) })
+  for (const [table, more, why] of [['sessions', { day: '2026-02-31' }, /date/], ['goals', { start_day: 'banana' }, /date/], ['sessions', { lost_s: -600 }, /numbers/], ['sessions', { amount: -50 }, /numbers/], ['sessions', { focus_s: 1e12 }, /numbers/], ['sessions', { ended_at: 5 }, /numbers/], ['subjects', { marks: 999 }, /numbers/]]) assert.throws(() => other.importAll(with1(table, more)), why, `${table} ${JSON.stringify(more)}`)
   assert.equal(other.goal(id).plan.done, 20, 'a bad file leaves everything as it was')
 })
 

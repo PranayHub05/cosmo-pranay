@@ -2,7 +2,7 @@
 import { api, changed, classes, clock, go, html, number, percent, s, shared, useData, useEffect, useRef, useState, whenOf } from './lib.js'
 import { Button, Choice, Empty, Icon, Meter, attempt, failed, typing } from './ui.js'
 import { Sign } from './signs.js'
-import { Body, LEVEL, choosing, kindOf, letterOf, nameOf, reveal } from './question.js'
+import { Body, LEVEL, choosing, kindOf, letterOf, nameOf, numberOf, reveal } from './question.js'
 import { Framed } from './side.js'
 import { Setup, Test } from './mixed.js'
 
@@ -83,7 +83,7 @@ function useSeconds(running) {
 /** `last` is what the button after the last question says. */
 function Question({ q, onNext, onBack, onList, last = 'Back to the list' }) {
   const [said, say] = useState(''), [result, setResult] = useState(null), [busy, setBusy] = useState(false), seconds = useSeconds(!result), { type } = q, written = type === 'written'
-  const ready = said.trim() !== '' && (type !== 'number' || Number.isFinite(Number(said)))
+  const ready = said.trim() !== '' && (type !== 'number' || Number.isFinite(numberOf(said)))
   const choose = l => { if (!result) say(choosing(q, said, l)) }
   async function check() {
     if (!ready || busy || result) return

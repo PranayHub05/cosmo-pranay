@@ -32,7 +32,7 @@ test('what goes wrong is said plainly', async () => {
   const says = (list, re, link = PL) => assert.rejects(fetchPlaylist(link, { fetch: answers(list).fetch }), e => e instanceof PlaylistError && re.test(e.message))
   await says([], /list=/, 'https://example.com')
   await says([], /one account/, 'https://www.youtube.com/playlist?list=RDabcdefghijkl')
-  await says([{ alerts: [{ alertRenderer: { type: 'ERROR', text: { runs: [{ text: 'The playlist does not exist.' }] } } }] }], /does not exist/)
+  await says([{ alerts: [{ alertRenderer: { type: 'ERROR', text: { runs: [{ text: 'The playlist does not exist.' }] } } }] }], /doesn’t exist/)
   await says([{ status: 429, body: {} }], /429/)
   await says([{ something: 'new' }], /API key/)
   await assert.rejects(fetchPlaylist(PL, { fetch: async () => { throw new TypeError('fetch failed') } }), /internet connection/)

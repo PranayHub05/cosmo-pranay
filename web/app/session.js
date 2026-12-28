@@ -1,5 +1,5 @@
 // Writing down how it went: after a block, for something already done, and to correct an earlier entry.
-import { classes, dateOf, duration, html, localDay, localTime, number, percent, s, shared, useData, useEffect, useRef, useState } from './lib.js'
+import { classes, dateOf, duration, html, lastWords, localDay, localTime, number, percent, s, shared, useData, useEffect, useRef, useState } from './lib.js'
 import { Button, Choice, Dialog, Field, Num, Switch, Time, ask, attempt, show, toast, typing, useForm } from './ui.js'
 import { PARTS, TopicButton } from './topic.js'
 
@@ -29,25 +29,38 @@ function Covered({ part, goal, v, put, guess, first }) {
 const SOURCES = { study: ['playlist', 'book', 'hours'], solve: ['questions'], review: [] }
 const KIND = { study: '', review: 'review', solve: 'questions' }
 
+/** What is typed about a pick done without the clock is no session yet. It is kept here until it is saved or given up, also when the page is left or closed. */
+const sameTodo = (a, b) => ['id', 'kind', 'goal_id'].every(k => (a?.[k] ?? null) === (b?.[k] ?? null))
+const drafts = {
+  of(todo) { try { const d = JSON.parse(localStorage.cosmoDraft); return sameTodo(d.todo, todo) ? { ...d.v, topic_id: todo.topic_id ?? d.v.topic_id } : null } catch { return null } },
+  put(todo, v) { try { const { id, kind, goal_id = null } = todo; localStorage.cosmoDraft = JSON.stringify({ todo: { id, kind, goal_id }, v }) } catch { /* private window */ } },
+  drop(todo) { if (this.of(todo)) delete localStorage.cosmoDraft },
+}
+
 /**
  * The form behind all of it. `session` is one to complete or correct, or a new one with only its goal or topic;
  * `todo` the pick it was for. The strip asks for the least: one key for notes, one tap after a lecture. `full` is everything.
  */
 function Entry({ session, todo, full, flush, onDone, onCancel, onDelete, title }) {
+  const [draft] = useState(() => (todo && !session.id && !full ? drafts.of(todo) : null))
   const { id } = session, about = session.topics?.[0], start = session.started_at ?? null, seconds = session.focus_s ?? 3600, goals = useData('/goals').data ?? []
   const [v, , guess] = useForm({ part: sort(session), goal_id: session.goal_id ?? null, topic_id: about?.id ?? session.topic_id ?? null, focus_s: seconds, day: localDay(start ?? Date.now()), time: localTime(start ?? Date.now() - seconds * 1000), from_at: session.from_at ?? null, to_at: session.to_at ?? null,
-    amount: session.kind === 'questions' && session.amount ? session.amount : null, correct: session.correct ?? null, note: session.note ?? '', rating: about?.rating ?? null, fresh: about?.fresh ?? null })
+    amount: session.kind === 'questions' && session.amount ? session.amount : null, correct: session.correct ?? null, note: session.note ?? '', rating: about?.rating ?? null, fresh: about?.fresh ?? null, ...draft })
   const [busy, setBusy] = useState(false), [noted, setNoted] = useState(Boolean(v.note)), goal = useData(v.goal_id ? `/goals/${v.goal_id}` : null).data, mine = v.goal_id && goal?.id === v.goal_id ? goal : null
   const topic = useData(v.topic_id ? `/topics/${v.topic_id}` : null).data, known = topic?.id === v.topic_id ? topic : null, { part } = v
   const book = (mine?.kind ?? (v.goal_id === (session.goal_id ?? null) ? session.goal_kind ?? todo?.goal?.kind : null)) === 'book', main = useRef()
-  const filled = useRef(false), put = more => { filled.current = true; guess(more) }, set = name => x => put({ [name]: x?.target ? x.target.value : x })
+  const filled = useRef(Boolean(draft)), put = more => { filled.current = true; guess(more) }, set = name => x => put({ [name]: x?.target ? x.target.value : x })
   // During a break the strip goes when the next block begins. What you had filled in is saved all the same; `flush` does it beforehand, and says whether it worked.
   const keep = useRef(); keep.current = save
   if (flush) flush.current = async () => !filled.current || Boolean(await keep.current())
   useEffect(() => { main.current?.focus({ preventScroll: true }); return () => { if (id && !full && filled.current) keep.current() } }, [])
+  // The same when the window closes. Nobody is there then to be told how it went.
+  const last = useRef(); last.current = () => { if (id && !full && filled.current) lastWords('PATCH', `/sessions/${id}`, bodyOf(v)) }
+  useEffect(() => { const leave = () => last.current(); addEventListener('pagehide', leave); return () => removeEventListener('pagehide', leave) }, [])
+  useEffect(() => { if (todo && !id && !full && filled.current) drafts.put(todo, v) }, [v])
 
-  async function save(more = {}) {
-    const now = { ...v, ...more }, body = { kind: KIND[part], goal_id: now.goal_id, topic_id: now.topic_id, rating: now.topic_id && part !== 'solve' ? now.rating : null, note: now.note }
+  function bodyOf(now) {
+    const body = { kind: KIND[part], goal_id: now.goal_id, topic_id: now.topic_id, rating: now.topic_id && part !== 'solve' ? now.rating : null, note: now.note }
     const fresh = now.fresh ?? (part === 'study' && book ? true : null) // pages come back the next day; a lecture does if you say so
     if (part !== 'solve' && fresh != null) body.fresh = fresh
     if (full || !id) Object.assign(body, { focus_s: now.focus_s, started_at: full ? new Date(`${now.day}T${now.time}`).getTime() : Date.now() - now.focus_s * 1000 })
@@ -55,13 +68,26 @@ function Entry({ session, todo, full, flush, onDone, onCancel, onDelete, title }
     if (todo) body.todo_id = todo.id
     if (book) Object.assign(body, now.from_at && now.to_at ? { from_at: now.from_at, to_at: now.to_at } : { from_at: null, to_at: null })
     if (part === 'solve') Object.assign(body, { amount: now.amount ?? 0, correct: now.correct })
+    return body
+  }
+  async function save(more = {}) {
+    const body = bodyOf({ ...v, ...more })
     filled.current = false; setBusy(true)
     const out = await attempt(id ? 'PATCH' : 'POST', id ? `/sessions/${id}` : '/sessions', body)
     setBusy(false)
     if (!out) { filled.current = true; return }
+    if (todo && !id) drafts.drop(todo)
     said(out, part, body, id, session, todo)
     onDone?.(out)
     return out
+  }
+
+  /** No answer to how it went. A note is kept all the same. */
+  function skip() {
+    filled.current = false
+    if (id && !full && v.note.trim() !== (session.note ?? '').trim()) attempt('PATCH', `/sessions/${id}`, { note: v.note })
+    if (todo && !id) drafts.drop(todo)
+    onCancel()
   }
 
   // Notes need one key and nothing else.
@@ -77,14 +103,14 @@ function Entry({ session, todo, full, flush, onDone, onCancel, onDelete, title }
   const choices = known?.choices ?? Array.from({ length: 10 }, (_, i) => ({ rating: i + 1, grade: i < 3 ? 1 : i < 5 ? 2 : i < 8 ? 3 : 4, days: 1 })), once = part === 'review' && !full
   const note = noted ? html`<${Field} label="Note"><textarea rows="2" value=${v.note} maxlength="5000" onInput=${set('note')}></textarea><//>` : html`<button type="button" class="linkish small start" onClick=${() => setNoted(true)}>Add a note</button>`
   const recall = html`<fieldset class="rate"><legend>${part === 'review' ? 'How well did it come back?' : 'Explained it without looking? Rate that.'}</legend><${Ten} choices=${choices} value=${once ? undefined : v.rating} days=${part === 'review' && Boolean(known)} onPick=${n => (once ? rate(n) : put({ rating: v.rating === n ? null : n }))} /></fieldset>`
-  const cancel = onCancel && html`<${Button} kind="quiet" onClick=${() => { filled.current = false; onCancel() }}>${full || !id ? 'Cancel' : 'Skip'}<//>`
+  const cancel = onCancel && html`<${Button} kind="quiet" onClick=${skip}>${full || !id ? 'Cancel' : 'Skip'}<//>`
   const pickTopic = html`<${TopicButton} value=${v.topic_id} goal=${mine ?? (part === 'solve' ? { kind: 'questions' } : null)} none=${part === 'solve' ? 'Mixed questions' : 'Choose a topic'} onChange=${set('topic_id')} />`
 
   if (full) {
     const from = goals.filter(g => SOURCES[part].includes(g.kind) && (g.status === 'active' || g.id === v.goal_id)), clear = { goal_id: null, from_at: null, to_at: null, amount: null, correct: null }
     return html`<${Dialog} title=${title} onClose=${onCancel} onSubmit=${() => save()} foot=${html`${onDelete && html`<${Button} kind="quiet first" icon="trash" onClick=${onDelete}>Delete<//>`}${cancel}<button class="btn main" disabled=${busy}>Save</button>`}>
       <${Choice} label="What it was" value=${part} onChange=${part => put({ part, ...clear })} options=${Object.entries(PARTS)} />
-      <div class="fields">${SOURCES[part].length > 0 && html`<${Field} label="From"><select value=${v.goal_id ?? ''} onChange=${e => put({ ...clear, goal_id: Number(e.target.value) || null })}><option value="">${part === 'solve' ? 'No set' : 'Somewhere else'}</option>${from.map(g => html`<option key=${g.id} value=${g.id}>${g.title}</option>`)}</select><//>`}
+      <div class="fields">${SOURCES[part].length > 0 && html`<${Field} label="From"><select value=${v.goal_id ?? ''} onChange=${e => put({ ...clear, ...(part === 'solve' && { amount: v.amount, correct: v.correct }), goal_id: Number(e.target.value) || null })}><option value="">${part === 'solve' ? 'No set' : 'Somewhere else'}</option>${from.map(g => html`<option key=${g.id} value=${g.id}>${g.title}</option>`)}</select><//>`}
         <div class="field"><span class="label">Topic</span>${pickTopic}</div></div>
       <div class="fields">${time}<${Field} label="Day"><input type="date" value=${v.day} max=${localDay(Date.now())} onInput=${set('day')} /><//><${Field} label="Began at"><input type="time" value=${v.time} onInput=${set('time')} /><//></div>
       ${(part === 'solve' || book) && html`<div class="fields">${covered}</div>`}${v.topic_id && (part === 'review' || book || v.rating) && recall}

@@ -79,7 +79,7 @@ export function describe(model, events, { now, today, retention, cuts }) {
   const { state, last, lapses } = replay(model, rated, cuts), interval = state && wait(model, state, retention)
   // Something new of it comes back the next day: not later, however well the rest is known, and not the same day either.
   const next = learned && (!last || learned.at >= last.at) ? addDays(learned.day, 1) : null, natural = state && addDays(last.day, interval)
-  const due = next ?? natural, recall = state && model.recall(state, (now - last.at) / DAY_MS), left = daysBetween(today, due)
+  const due = next ?? natural, recall = state && model.recall(state, Math.max(0, now - last.at) / DAY_MS), left = daysBetween(today, due)
   return {
     status: next || gradeOf(last.rating, cuts) === AGAIN ? 'learning' : left > 0 ? (left <= 2 || left <= interval / 4 ? 'soon' : 'fresh') : 1 - recall >= (1 - retention) * SLIPPING ? 'slipping' : 'due',
     recall, due, left, interval, unseen: Boolean(next), lastDay: last?.day ?? null, lastRating: last?.rating ?? null, lapses, reviews: rated.length,
@@ -90,7 +90,7 @@ export function describe(model, events, { now, today, retention, cuts }) {
 /** What each rating from 1 to 10 would do, shown on the buttons: days until the topic comes back. */
 export function preview(model, events, { now, retention, cuts }) {
   const { state, last } = replay(model, recalls(events), cuts)
-  const elapsed = last ? (now - last.at) / DAY_MS : 0
+  const elapsed = last ? Math.max(0, now - last.at) / DAY_MS : 0
   const byGrade = {}
   for (const grade of [AGAIN, HARD, GOOD, EASY]) byGrade[grade] = wait(model, model.next(state, elapsed, grade), retention)
   return Array.from({ length: 10 }, (_, i) => ({ rating: i + 1, grade: gradeOf(i + 1, cuts), days: byGrade[gradeOf(i + 1, cuts)] }))

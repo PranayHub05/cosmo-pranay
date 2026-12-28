@@ -77,7 +77,7 @@ export function createWeather(store, { fetch = globalThis.fetch } = {}) {
       const hours = Object.fromEntries(Object.entries({ ...prev?.hours, ...(r.body && readForecast(r.body)) }).filter(([t]) => Math.abs(t - now) <= KEEP * HOUR))
       store.write('weather', { city: city.toLowerCase(), place, hours, fetched: now, expires: Date.parse(r.headers.get('expires') ?? '') || now + 30 * 60_000, modified: r.headers.get('last-modified') ?? prev?.modified ?? null })
     } catch (e) {
-      const why = e.message === NOT_FOUND ? NOT_FOUND : e.name === 'TimeoutError' || e.message === 'fetch failed' ? 'the weather service could not be reached' : e.message
+      const why = e.message === NOT_FOUND ? NOT_FOUND : e.name === 'TimeoutError' || e.message === 'fetch failed' ? 'the weather service could not be reached' : /answered \d+$/.test(e.message) ? e.message : 'the weather service gave an answer Cosmo doesn’t understand'
       store.write('weather', { ...(prev ?? { city: city.toLowerCase() }), failed: now, fails: (prev?.fails ?? 0) + 1, error: why })
     }
   }

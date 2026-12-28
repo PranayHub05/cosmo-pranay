@@ -28,9 +28,10 @@ let updates = null, again = false, busy = false, ending = false, late = null
 
 function run() {
   program = utilityProcess.fork(here('program.mjs'), [], { serviceName: 'Cosmo' })
-  program.postMessage({ start: { ...FILES, port: url ? Number(new URL(url).port) : PORT } })
+  const start = more => program.postMessage({ start: { ...FILES, port: url ? Number(new URL(url).port) : PORT, ...more } }); start()
   program.on('message', async m => {
     if (m.ready) { const moved = url !== m.ready; url = m.ready; if (!window) open(); else if (moved) window.loadURL(url) } // begun again, the page goes on by itself
+    else if (m.missing) { const without = await missing(m); if (without) start({ without }); else { lost = closing = true; program.kill(); app.exit(0) } }
     else if (m.failed) giveUp(`${m.failed}\n\nYour data: ${join(DATA, 'cosmo.db')}\nIts daily copies: ${FILES.copies}, or the folder you chose\n\nIf the file is damaged, give the latest copy its name and put it in its place.`)
     else if (m.theme) nativeTheme.themeSource = m.theme === 'auto' ? 'system' : m.theme // the title bar is Windows' own, and goes with the rest
     else if (m.open) /\.db$/.test(m.open) ? shell.showItemInFolder(m.open) : shell.openPath(m.open)
@@ -54,6 +55,13 @@ function run() {
   })
 }
 async function answer({ n }, question, from) { const { canceled, filePaths } = await dialog.showOpenDialog(window, question); program.postMessage({ n, answer: canceled ? null : from(filePaths) }) }
+
+/** The data file is gone, or there is nothing in it, but there are copies. Nothing is begun anew without asking. */
+async function missing({ missing: what, lost: { path, day } }) {
+  const date = new Date(`${day}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
+  const { response } = await dialog.showMessageBox({ type: 'warning', title: 'Cosmo', message: 'Your study data is missing', detail: `${what}\n\nThe newest copy is from ${date}: ${path}\n\nCosmo can go on from that copy. Or close it now, and look for the file first.`, buttons: ['Go on from the copy', 'Begin with nothing', 'Close'], defaultId: 0, cancelId: 2, noLink: true })
+  return ['copy', 'new'][response] ?? null
+}
 
 const PAGE = 'https://github.com/dan-gsh/cosmo/releases/latest'
 /** Cosmo can't open. A newer version may be the repair, so it looks for one first; nobody else could tell this Cosmo. It asks, as the switch for updates is in the data it can't read. */

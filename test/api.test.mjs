@@ -22,6 +22,13 @@ async function serve(parts = {}) {
   return { store, at, port, send, raw }
 }
 
+test('a file that is too large, and settings with odd names, get an answer in words', async () => {
+  const { send, at } = await serve(), r = await fetch(`${at}/api/import`, { method: 'POST', headers: { 'content-type': 'application/vnd.sqlite3' }, body: Buffer.alloc(65 * 1024 * 1024) })
+  assert.deepEqual([r.status, /too large/.test((await r.json()).error)], [413, true])
+  for (const path of ['/settings', '/forest/config']) for (const key of ['constructor', 'toString']) assert.equal((await send('PATCH', path, { [key]: 1 })).status, 400)
+  assert.deepEqual(await send('PATCH', '/settings', { examDay: '2999-01-01' }), { status: 400, body: { error: 'Choose an exam day in the next ten years.' } }); assert.equal((await send('PATCH', '/forest/config', { startOn: '2999-01-01' })).status, 400)
+})
+
 test('the whole loop through the API: add, pick, start, stop, rate', async () => {
   const { send } = await serve(), today = async () => (await send('GET', '/today')).body
   const goal = (await send('POST', '/goals', { kind: 'book', title: 'Galvin', total: 100, items: [{ title: 'Deadlocks', page_from: 1 }] })).body
@@ -87,7 +94,7 @@ test('an API key goes in and never comes out', async () => {
 
 test('everything exported comes back the same, revision days included', async () => {
   let copies = 0
-  const one = await serve(), two = await serve({ copies: { before: () => { copies++ } } }), topics = one.store.subjects()[0].topics
+  const one = await serve(), two = await serve({ copies: { before: () => { copies++ }, after() {} } }), topics = one.store.subjects()[0].topics
   const goal = one.store.addGoal({ kind: 'questions', title: 'PYQ', total: 300 })
   for (let day = 90; day > 0; day--) {
     const t = topics[day % topics.length]

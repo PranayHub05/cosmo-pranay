@@ -33,6 +33,13 @@ test('an answer is right or it is not', () => {
   assert.deepEqual(['10', '11.5', '12', '9.99', '12.1'].map(x => ok('number', '10:12', x)), [true, true, true, false, false])
   assert.deepEqual([ok('number', '5040', '5040'), ok('number', '5040', '5041'), ok('number', '-2', '-2.0'), ok('number', '819:820;205:205', '205'), ok('number', '12', 'x')], [true, false, true, true, false])
   assert.deepEqual([ok('number', '33.33', '33.3'), ok('number', '33.33', '33'), ok('number', '0.25', '0.2')], [true, false, false], 'a rounded key forgives rounding')
+  assert.deepEqual([ok('number', '5', '5,0'), ok('number', '1000', '1,000'), ok('number', '0.125', '0,125'), ok('number', '50', '5,0'), ok('number', '5', '5.000000001'), ok('number', '5', '')], [true, true, true, false, false, false], 'a comma is read as it was meant, and a whole number is that number')
+})
+
+test('a try and its time are written together, or neither', () => {
+  const { practice, solve, sessions, store } = open(), { prepare } = store.db
+  solve(1, 'B'); store.db.prepare = function (sql) { if (/^insert into attempts/.test(sql)) throw new Error('the power went'); return prepare.call(this, sql) }
+  assert.throws(() => solve(2, 'A;C'), /power/); store.db.prepare = prepare; assert.deepEqual(sessions().map(s => [s.amount, s.focus_s]), [[1, 60]]); assert.equal(practice.question(2).state, null)
 })
 
 test('what became of each question, and of its topic', () => {

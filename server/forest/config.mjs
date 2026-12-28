@@ -1,5 +1,5 @@
 // Every choice of the forest and its heatmap, with Memory Forest's own defaults except where noted.
-import { isDay } from '../days.mjs'
+import { DAY_MS, dayNumber, isDay } from '../days.mjs'
 import { need } from '../errors.mjs'
 
 const oneOf = (...list) => v => list.includes(v)
@@ -38,7 +38,7 @@ const FIELDS = {
   goalForest: ['highlight', oneOf('highlight', 'own', 'off')], goalHeatmap: [true, bool], finishedGoals: [true, bool],
   maxWidth: [800, int(400, 2000)], heatmapWidth: ['forest', oneOf('fixed', 'forest', 'full')], heatmapFill: ['more', oneOf('more', 'bigger')],
 
-  startOn: ['', v => v === '' || isDay(v)], keepEarlier: [false, bool],
+  startOn: ['', v => v === '' || (isDay(v) && dayNumber(v) <= Date.now() / DAY_MS + 1)], keepEarlier: [false, bool],
 }
 
 export const FOREST_DEFAULTS = Object.fromEntries(Object.entries(FIELDS).map(([k, [v]]) => [k, v]))
@@ -47,10 +47,13 @@ export const FOREST_DEFAULTS = Object.fromEntries(Object.entries(FIELDS).map(([k
 export const KEPT_ON_RESTORE = ['shade', 'calendar', 'hiddenVisitors', 'startOn', 'keepEarlier', 'record', 'streakFromStart', 'streakWeek', 'streakWeekSince',
   'plantBy', 'plantMinimum', 'plantMinimumUnit', 'plantMinimumNature', 'plantEvery', 'plantEveryUnit']
 
+/** Of forest settings from elsewhere, those this Cosmo knows. */
+export const knownForest = given => Object.fromEntries(Object.entries(given && typeof given === 'object' && !Array.isArray(given) ? given : {}).filter(([k, v]) => Object.hasOwn(FIELDS, k) && FIELDS[k][1](v)))
+
 export function cleanForest(patch) {
   need(patch && typeof patch === 'object' && !Array.isArray(patch), 'Forest settings must be an object.')
   for (const [k, v] of Object.entries(patch)) {
-    need(FIELDS[k], `There is no forest setting called ${k}.`)
+    need(Object.hasOwn(FIELDS, k), `There is no forest setting called ${k}.`)
     need(FIELDS[k][1](v), `${JSON.stringify(v)} is not a possible value for ${k}.`)
   }
   return patch

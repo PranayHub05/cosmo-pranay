@@ -6,7 +6,7 @@ import { format } from 'node:util'
 import { start } from '../server/main.mjs'
 
 const window = process.parentPort, waiting = new Map(), LONG = 1_000_000
-let cosmo = null, asked = 0
+let cosmo = null, asked = 0, logged = false
 
 /** What goes wrong is written to cosmo.log beside the data: an app has no console to say it in. */
 function keepLog(data) {
@@ -26,8 +26,8 @@ const desk = {
 
 window.on('message', async ({ data: m }) => {
   if (m.start) {
-    keepLog(m.start.data)
-    try { cosmo = await start({ ...m.start, desk }); window.postMessage({ ready: cosmo.url }) } catch (e) { console.error('Could not start:', e); window.postMessage({ failed: e.message }) }
+    try { if (!logged) { keepLog(m.start.data); logged = true } } catch { /* start says what is wrong */ }
+    try { cosmo = await start({ ...m.start, desk }); window.postMessage({ ready: cosmo.url }) } catch (e) { console.error('Could not start:', e); window.postMessage(e.lost ? { missing: e.message, lost: e.lost } : { failed: e.message }) }
   } else if (m.log) console.warn(m.log)
   else if (m.update !== undefined) cosmo?.update(m.update)
   else if (m.n) { waiting.get(m.n)?.(m.answer); waiting.delete(m.n) } else if (m.close) { window.postMessage({ busy: cosmo?.busy ?? false }); await cosmo?.close(); process.exit(0) }

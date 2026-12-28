@@ -5,6 +5,7 @@ import { UserError, need } from './errors.mjs'
 import { DEFAULT_SETTINGS, cleanSettings, knownSettings } from './settings.mjs'
 import { DEFAULT_FIT, createModel, curves, describe, fit, gradeOf, preview, recalls, replay, outlook } from './memory.mjs'
 import { LAST_STRETCH, capacity, turns } from './calendar.mjs'
+import { knownForest } from './forest/config.mjs'
 import { alsoCalled } from './terms.mjs'
 import { estimate, history, newlySeen, pagesIn, planGoal, progress, schedule, union, videosOf } from './plan.mjs'
 
@@ -13,7 +14,7 @@ const KINDS = ['playlist', 'book', 'questions', 'hours']
 /** The three things to do for a topic: something new (a lecture, or a book), its notes, and its questions. */
 const PICKS = ['study', 'review', 'solve']
 
-const LONGEST_SESSION = 16 * 3600
+export const LONGEST_SESSION = 16 * 3600
 
 const str = (v, max, name) => {
   const s = typeof v === 'string' ? v.trim() : ''
@@ -36,17 +37,35 @@ const link = v => {
   return s
 }
 
+const plain = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {})
+
 /** Puts the rows of an export into these tables, in place of what is there. */
 function fill(db, tables, data) {
   for (const t of tables.toReversed()) db.prepare(`delete from ${t}`).run()
   for (const t of tables) {
     const known = new Set(db.prepare(`select name from pragma_table_info('${t}')`).all().map(c => c.name))
     for (const row of data[t]) {
+      need(row && typeof row === 'object', 'That file has data Cosmo does not know.')
       const cols = Object.keys(row)
       need(cols.length && cols.every(c => known.has(c)), 'That file has data Cosmo does not know.')
       db.prepare(`insert into ${t}(${cols.join(', ')}) values (${cols.map(() => '?').join(', ')})`).run(...Object.values(row))
     }
   }
+}
+
+const DAYS = { sessions: ['day'], todos: ['day'], marks: ['day'], attempts: ['day'], tests: ['day'], goals: ['start_day', 'deadline', 'finished_day'] }
+const IMPOSSIBLE = { subjects: 'marks not between 0 and 100', sessions: 'focus_s > 86400 or lost_s < 0 or amount < 0 or distractions < 0 or started_at < 0 or ended_at < started_at or correct < 0 or correct > amount', goal_items: 'seconds < 0 or page_from < 1 or page_to < page_from', goals: 'done_before < 0' }
+/** Someone may have changed an exported file by hand. What the screens would never have let in stays out. */
+function sound(db) {
+  for (const [table, columns] of Object.entries(DAYS)) for (const c of columns) for (const { v } of db.prepare(`select distinct ${c} v from ${table} where ${c} is not null`).all()) need(isDay(v), `That file has a date that doesn’t exist: “${String(v).slice(0, 20)}”. Nothing was changed.`)
+  for (const [table, what] of Object.entries(IMPOSSIBLE)) need(!db.prepare(`select 1 from ${table} where ${what}`).get(), 'That file has numbers that can’t be, such as a negative time. Nothing was changed.')
+}
+
+/** Said when a file breaks the rules of the data itself. The log has the details. */
+function unread(e) {
+  if (e instanceof UserError) return e
+  console.error('Could not import:', e)
+  return new UserError('That file couldn’t be read: it is damaged, or its parts don’t fit together. Nothing was changed.')
 }
 
 /** An export of an older Cosmo as this one would have written it: it goes into a data file of its own version, which then takes all the steps since. */
@@ -60,10 +79,7 @@ function asOfToday(data) {
     for (const [key, value] of [['app', data.settings], ['forest', data.forest], ['forestState', data.forestState]]) old.prepare('insert into settings(key, value) values (?, ?) on conflict(key) do update set value = excluded.value').run(key, JSON.stringify(value ?? {}))
     bringUpToDate(old)
     return createStore(old).exportAll()
-  } catch (e) {
-    if (e instanceof UserError) throw e
-    throw new UserError(`That file couldn't be read: ${e.message}`)
-  } finally { old.close() }
+  } catch (e) { throw unread(e) } finally { old.close() }
 }
 
 export function createStore(db, { clock = Date.now } = {}) {
@@ -82,10 +98,16 @@ export function createStore(db, { clock = Date.now } = {}) {
 
   const settings = () => ({ ...DEFAULT_SETTINGS, ...read('app', {}) })
   function saveSettings(patch) {
-    const old = settings()
-    write('app', { ...read('app', {}), ...cleanSettings(patch) })
-    if (patch.rollover != null && patch.rollover !== old.rollover) tx(() => {
-      for (const s of q('select id, started_at from sessions').all()) q('update sessions set day = ? where id = ?').run(dayOf(s.started_at, patch.rollover), s.id)
+    cleanSettings(patch)
+    // All of it or nothing: a day that begins at another hour moves what was done around it.
+    tx(() => {
+      const { rollover: old } = settings(), next = patch.rollover ?? old
+      write('app', { ...read('app', {}), ...patch })
+      if (next === old) return
+      for (const [table, at] of [['sessions', 'started_at'], ['todos', 'created_at'], ['attempts', 'at'], ['tests', 'at']]) for (const x of q(`select id, day, ${at} at from ${table}`).all()) {
+        const day = dayOf(x.at, next)
+        if (x.day !== day && (table === 'sessions' || x.day === dayOf(x.at, old))) q(`update ${table} set day = ? where id = ?`).run(day, x.id)
+      }
     })
     if (patch.cuts) refit(true)
     return settings()
@@ -196,7 +218,24 @@ export function createStore(db, { clock = Date.now } = {}) {
     name: p.name !== undefined && (need(str(p.name, 100, 'name'), 'Give the subject a name.'), str(p.name, 100, 'name')),
     short: p.short !== undefined && str(p.short, 20, 'short name'), archived: p.archived !== undefined && Number(Boolean(p.archived)),
   })
-  function removeSubject(id) { need(q('delete from subjects where id = ?').run(id).changes, 'That subject is already gone.', 404) }
+  function removeSubject(id) { tx(() => { need(q('delete from subjects where id = ?').run(id).changes, 'That subject is already gone.', 404); offTheClock() }) }
+
+  /** What was deleted is no longer what the block on the clock is about, nor the one before the break. A number that is free again may soon belong to something else. */
+  function offTheClock() {
+    const there = (table, id) => (id != null && q(`select 1 from ${table} where id = ?`).get(id) ? id : null)
+    const clean = s => {
+      if (!s) return s
+      const { video, watched, ...rest } = s, out = { ...s, goal_id: there('goals', s.goal_id), topic_id: there('topics', s.topic_id), todo_id: there('todos', s.todo_id) }
+      // Without its playlist the clock is worked by hand.
+      if (video && out.goal_id == null) { delete out.video; delete out.watched }
+      if ('session_id' in rest) out.session_id = there('sessions', s.session_id)
+      if (s.goesOn) out.goesOn = { ...s.goesOn, id: there('sessions', s.goesOn.id) }
+      if (s.back) out.back = clean(s.back)
+      return out
+    }
+    const s = read('timer'), next = clean(s)
+    if (s && JSON.stringify(next) !== JSON.stringify(s)) write('timer', { ...next, rev: (s.rev ?? 0) + 1 })
+  }
 
   function addTopic({ subject_id: subjectId, name, section, notes, link: url }) {
     subjectExists(subjectId)
@@ -213,13 +252,15 @@ export function createStore(db, { clock = Date.now } = {}) {
       notes: p.notes !== undefined && str(p.notes, 20000, 'notes'), link: p.link !== undefined && link(p.link), paused: p.paused !== undefined && Number(Boolean(p.paused)),
     })
   }
-  function removeTopic(id) { need(q('delete from topics where id = ?').run(id).changes, 'That topic is already gone.', 404) }
+  function removeTopic(id) { tx(() => { need(q('delete from topics where id = ?').run(id).changes, 'That topic is already gone.', 404); offTheClock() }) }
 
   /** Sets the columns whose value isn't `false` (which stands for "not in this patch"). */
   function update(table, id, columns) {
     const set = Object.entries(columns).filter(([, v]) => v !== false)
     if (set.length) need(q(`update ${table} set ${set.map(([k]) => `${k} = ?`).join(', ')} where id = ?`).run(...set.map(([, v]) => v), id).changes, 'That no longer exists.', 404)
   }
+
+  const inOrder = ids => need(ids.every(Number.isInteger), 'Only what is on the list can be put in order.')
 
   // ---- goals
 
@@ -307,6 +348,8 @@ export function createStore(db, { clock = Date.now } = {}) {
     need(p.status === undefined || ['active', 'done', 'archived'].includes(p.status), 'A goal is active, done or archived.')
     const fixed = g.kind === 'playlist' && g.items.length // its length is the sum of its videos
     const total = p.total === undefined || fixed ? g.total : g.kind === 'book' || g.kind === 'questions' ? whole(p.total, TOTAL[g.kind], 1) : amount(p.total, TOTAL[g.kind], 60)
+    const readTo = g.kind === 'book' && total < g.total ? q('select max(to_at) n from sessions where goal_id = ?').get(id).n ?? 0 : 0
+    need(readTo <= total, `You have read up to page ${readTo}, so the book can’t end before that.`)
     tx(() => {
       if (p.items !== undefined && g.kind === 'book') { q('delete from goal_items where goal_id = ?').run(id); putItems(id, cleanItems('book', p.items, total)) }
       update('goals', id, {
@@ -321,7 +364,7 @@ export function createStore(db, { clock = Date.now } = {}) {
     })
   }
 
-  function orderGoals(ids) { tx(() => ids.forEach((id, i) => q('update goals set position = ? where id = ?').run(i, id))) }
+  function orderGoals(ids) { inOrder(ids); tx(() => ids.forEach((id, i) => q('update goals set position = ? where id = ?').run(i, id))) }
 
   /** Its study time stays in the record unless you say otherwise: the hours were real. */
   function removeGoal(id, { sessions = false } = {}) {
@@ -329,18 +372,25 @@ export function createStore(db, { clock = Date.now } = {}) {
     tx(() => {
       if (sessions) q('delete from sessions where goal_id = ?').run(id)
       q('delete from goals where id = ?').run(id)
+      offTheClock()
     })
   }
 
-  /** New videos of a playlist make it longer. */
-  function addVideos(id, videos) {
-    const g = withItems(goalRow(id)), known = new Set(g.items.map(i => i.ref))
-    const fresh = videos.filter(v => !known.has(v.id))
-    if (fresh.length) tx(() => {
-      putItems(id, cleanItems('playlist', fresh).map(v => ({ ...v, position: v.position + g.items.length })))
-      q("update goals set total = total + ?, status = case status when 'done' then 'active' else status end where id = ?").run(fresh.reduce((n, v) => n + v.seconds, 0), id)
+  /** The playlist as it is on YouTube now: its order, its titles, what is new. A video that is gone there goes here too, unless something of it was watched. */
+  function followPlaylist(id, videos) {
+    return tx(() => {
+      const g = withItems(goalRow(id)), full = isFull(id), seen = new Map((videosOf(g.items, watchedOf(id), progress(g, sessionsOf(id)).done)).items.map(v => [v.id, v.seen > 0])), clock = read('timer'), playing = new Set([clock, clock?.back].flatMap(s => [s?.video, ...(s?.watched ?? [])]).map(v => v?.item_id))
+      const known = Map.groupBy(g.items, i => i.ref), list = cleanItems('playlist', videos).map(v => { const old = known.get(v.ref)?.shift(); return old ? { ...old, title: v.title } : v }), here = new Set(list.map(v => v.id))
+      const gone = g.items.filter(i => !here.has(i.id)), stay = gone.filter(i => !i.ref || seen.get(i.id) || playing.has(i.id)), added = list.filter(v => v.id == null).length
+      // One that stays keeps its place behind the video it came after.
+      for (const i of stay) { const before = g.items.slice(0, g.items.indexOf(i)).findLast(b => list.some(v => v.id === b.id)); list.splice(before ? list.findIndex(v => v.id === before.id) + 1 : 0, 0, i) }
+      for (const i of gone) if (!stay.includes(i)) q('delete from goal_items where id = ?').run(i.id)
+      q('update goal_items set position = -position where goal_id = ?').run(id)
+      list.forEach((v, n) => (v.id == null ? putItems(id, [{ ...v, position: n + 1 }]) : q('update goal_items set position = ?, title = ? where id = ?').run(n + 1, v.title, v.id)))
+      q("update goals set total = ?, status = case when ? > 0 and status = 'done' then 'active' else status end where id = ?").run(list.reduce((n, v) => n + v.seconds, 0), added, id)
+      settle(id, full)
+      return { added, removed: gone.length - stay.length }
     })
-    return { added: fresh.length }
   }
 
   function estimateGoal(input) {
@@ -364,7 +414,8 @@ export function createStore(db, { clock = Date.now } = {}) {
     need(input.topic_id == null || about, 'That topic no longer exists.', 404)
     if (input.subject_id != null) subjectExists(input.subject_id)
     const kind = g?.kind ?? (['review', 'questions'].includes(input.kind) ? input.kind : '')
-    const started = whole(input.started_at, 'start time', 0, 4e12), focus = whole(Math.round(input.focus_s), 'study time', 0, LONGEST_SESSION)
+    const started = whole(input.started_at, 'start time', 0, 4e12), focus = Math.round(input.focus_s)
+    need(Number.isInteger(focus) && focus >= 0, 'Enter how long you studied.'); need(focus <= LONGEST_SESSION, `One session can be ${LONGEST_SESSION / 3600} hours long at most.`)
     const ended = whole(input.ended_at ?? started + focus * 1000, 'end time', started, 4e12)
     need(started <= now() + 60_000, 'That session is in the future.')
     const s = { goal_id: g?.id ?? null, subject_id: about?.subject_id ?? input.subject_id ?? g?.subject_id ?? null, kind, todo_id: input.todo_id != null && q('select 1 from todos where id = ?').get(input.todo_id) ? input.todo_id : null, started_at: started, ended_at: ended, day: dayOf(started, settings().rollover), focus_s: focus,
@@ -387,6 +438,7 @@ export function createStore(db, { clock = Date.now } = {}) {
   function stretchesOf(given, g, old) {
     const known = g?.kind === 'playlist' && new Map(g.items.map(i => [i.id, i]))
     if (!given) return !old ? null : known && old.goal_id === g.id ? q('select item_id, from_s, to_s, at from watched where session_id = ? order by at, id').all(old.id) : []
+    need(Array.isArray(given) && given.every(w => w && [w.item_id, w.from_s, w.to_s, w.at].every(n => Number.isInteger(n) && n >= 0)), 'That is not a part of a video.')
     return known ? given.filter(w => known.has(w.item_id) && w.to_s > w.from_s) : []
   }
 
@@ -394,7 +446,11 @@ export function createStore(db, { clock = Date.now } = {}) {
   function leftOf(old, input) {
     const { id, day: _, kind, source, created_at, ...kept } = old
     if (old.goal_id == null) kept.kind = kind
-    if (input.goal_id !== undefined && input.goal_id !== old.goal_id) for (const k of ['from_at', 'to_at', 'amount', 'correct']) delete kept[k]
+    if (input.goal_id !== undefined && input.goal_id !== old.goal_id) {
+      const to = input.goal_id == null ? input.kind ?? kind : goalRow(input.goal_id).kind, solved = kind === 'questions' && to === 'questions' // from another set they are solved all the same
+      for (const k of ['from_at', 'to_at', ...(solved ? [] : ['amount', 'correct'])]) delete kept[k]
+      if (solved && input.goal_id == null) kept.kind = kind
+    }
     if (input.focus_s !== undefined && kind === 'playlist') delete kept.amount
     if (input.ended_at === undefined && (input.started_at !== undefined || input.focus_s !== undefined)) {
       const focus = input.focus_s ?? old.focus_s, paused = Math.max(0, old.ended_at - old.started_at - old.focus_s * 1000)
@@ -443,6 +499,7 @@ export function createStore(db, { clock = Date.now } = {}) {
       const full = s.goal_id != null && isFull(s.goal_id)
       q('delete from sessions where id = ?').run(id)
       if (s.goal_id != null) settle(s.goal_id, full)
+      offTheClock()
     })
     refit()
   }
@@ -483,7 +540,7 @@ export function createStore(db, { clock = Date.now } = {}) {
     const same = todos().find(t => !t.done && t.kind === kind && t.topic_id === topicId && t.goal_id === (g?.id ?? null))
     return same ?? todo(Number(q('insert into todos(day, position, kind, topic_id, goal_id, created_at) values (?, ?, ?, ?, ?, ?)').run(today(), last('todos', `day = '${today()}'`), kind, topicId, g?.id ?? null, now()).lastInsertRowid))
   }
-  function orderTodos(ids) { tx(() => ids.forEach((id, i) => q('update todos set position = ? where id = ?').run(i, id))) }
+  function orderTodos(ids) { inOrder(ids); tx(() => ids.forEach((id, i) => q('update todos set position = ? where id = ?').run(i, id))) }
   function removeTodo(id) { need(q('delete from todos where id = ?').run(id).changes, 'That is no longer on your list.', 404) }
 
   // ---- marks on the heatmap
@@ -516,16 +573,13 @@ export function createStore(db, { clock = Date.now } = {}) {
     try {
       tx(() => {
         db.exec('pragma defer_foreign_keys = on')
-        fill(db, TABLES, data)
+        fill(db, TABLES, data); sound(db)
         write('app', { ...settingsIn, youtubeKey: read('app', {}).youtubeKey ?? '' })
-        write('forest', data.forest ?? {})
-        write('forestState', data.forestState ?? {})
+        write('forest', knownForest(data.forest))
+        write('forestState', plain(data.forestState))
         q("delete from settings where key in ('timer', 'fit')").run()
       })
-    } catch (e) {
-      if (e instanceof UserError) throw e
-      throw new UserError(`That file couldn't be read: ${e.message}`)
-    }
+    } catch (e) { throw unread(e) }
     return refit(true)
   }
 
@@ -542,7 +596,7 @@ export function createStore(db, { clock = Date.now } = {}) {
   return {
     db, read, write, now, today, dayOf: t => dayOf(t, settings().rollover), together: tx, settings, saveSettings,
     subjects, events, topics, topic, topicExists, goalExists: goalRow, outlooks, room, addSubject, editSubject, removeSubject, addTopic, editTopic, removeTopic, todos, todo, addTodo, orderTodos, removeTodo,
-    goals, goal, videos, addGoal, editGoal, orderGoals, removeGoal, addVideos, estimateGoal, lastTopic, lastSolved,
+    goals, goal, videos, addGoal, editGoal, orderGoals, removeGoal, followPlaylist, estimateGoal, lastTopic, lastSolved,
     sessions, log, session, saveSession, removeSession, takeIn, marks, mark, unmark, exportAll, importAll, rows,
     memory: () => ({ ...params(), curves: curves(params()) }), model: () => createModel(params()), refit, settled: () => fitting ?? Promise.resolve(), gradeOf: r => gradeOf(r, settings().cuts),
   }

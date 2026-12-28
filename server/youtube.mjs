@@ -89,7 +89,7 @@ async function keyless(id, fetch) {
   let { status, body } = await ask({ browseId: 'VL' + id })
   if (status !== 200 || !body) throw new PlaylistError(`YouTube refused the request (${status}). Try again later, or add a YouTube API key in Settings.`)
   const alert = all(body, 'alertRenderer').find(a => a.type === 'ERROR')
-  if (alert) throw new PlaylistError(`YouTube says: ${textOf(alert.text)} If it is private, make it unlisted.`)
+  if (alert) { console.warn(`YouTube about a playlist: ${textOf(alert.text)}`); throw new PlaylistError('YouTube doesn’t show this playlist: it doesn’t exist, or it is private. If it is yours, make it unlisted.') }
   const title = all(body, 'playlistMetadataRenderer')[0]?.title, author = textOf(all(body, 'playlistHeaderRenderer')[0]?.ownerText)
   const seen = new Map()
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -110,7 +110,7 @@ async function official(id, key, fetch) {
     // The key goes in a header, so it never ends up in a URL that something might log.
     const { status, body } = await request(fetch, `${API}${path}?${new URLSearchParams(params)}`, { headers: { 'x-goog-api-key': key } })
     if (status === 404) throw new PlaylistError('YouTube says this playlist doesn’t exist, or it is private.')
-    if (status !== 200) throw new PlaylistError(`YouTube’s API refused the request: ${body?.error?.message?.replace(/<[^>]*>/g, '') ?? status}`)
+    if (status !== 200) { console.warn(`YouTube’s API answered ${status}: ${body?.error?.message}`); throw new PlaylistError(`YouTube’s API refused the request (${status}). Check the key in Settings. If it is right, it may have been used too often today.`) }
     return body
   }
   const about = (await get('playlists', { part: 'snippet', id })).items?.[0]?.snippet

@@ -44,7 +44,7 @@ export function routes({ store, forest, weather, timer, practice = null, mixed =
   on('POST', '/goals/:id/refresh', async ({ id }) => {
     const g = store.goal(id)
     need(g.kind === 'playlist' && g.source_id, 'This goal has no playlist to read again.')
-    return store.addVideos(id, (await read(g.source_id)).videos)
+    return store.followPlaylist(id, (await read(g.source_id)).videos)
   })
   on('POST', '/playlist', async ({ body }) => { const p = await read(body.url); return { ...p, already: store.goals().find(g => g.source_id === p.id)?.title ?? null } })
   on('POST', '/estimate', ({ body }) => store.estimateGoal(body))
@@ -100,7 +100,12 @@ export function routes({ store, forest, weather, timer, practice = null, mixed =
 
   on('GET', '/export', () => store.exportAll())
   /** What Export made, or one of the daily copies. */
-  on('POST', '/import', async ({ body }) => { const data = Buffer.isBuffer(body) ? readCopy(body) : body; copies?.before(); await store.importAll(data); desk?.theme(store.settings().theme); desk?.updates(store.settings().updates) })
+  on('POST', '/import', async ({ body }) => {
+    need(timer.current()?.phase !== 'focus', 'The clock is running. Stop it first, so that this block is saved, then import.', 409); need(!mixed?.running(), 'A mixed test is running. Hand it in first, then import.', 409)
+    const data = Buffer.isBuffer(body) ? readCopy(body) : body, copy = copies?.before()
+    let fitted; try { fitted = store.importAll(data) } catch (e) { copies?.after(copy, false); throw e }
+    copies?.after(copy, true); await fitted; desk?.theme(store.settings().theme); desk?.updates(store.settings().updates)
+  })
   on('POST', '/update', () => atDesk().restart())
   /** Somebody wants to know now. The app fetches what is new right away, if it may. */
   on('POST', '/update/check', async () => { need(version, 'Only Cosmo itself can do that.', 409); const found = await version.check(fetch), coming = Boolean(desk && found.latest && !found.ready && store.settings().updates); if (coming) desk.look(); return { ...found, coming } })
@@ -120,9 +125,10 @@ function readBody(req) {
   return new Promise((resolve, reject) => {
     const parts = []
     let size = 0
-    req.on('data', d => { size += d.length; if (size > BIGGEST) { reject(new UserError('That is too large.', 413)); req.destroy() } else parts.push(d) })
+    req.on('data', d => { size += d.length; if (size > BIGGEST) parts.length = 0; else parts.push(d) }) // heard to the end, or the page would never see the answer
     req.on('error', reject)
     req.on('end', () => {
+      if (size > BIGGEST) return reject(new UserError(`That file is too large: Cosmo takes up to ${BIGGEST / 1024 / 1024} MB.`, 413))
       if (req.headers['content-type'] === COPY) return resolve(Buffer.concat(parts))
       try { const body = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); need(body && typeof body === 'object', 'Expected an object.'); resolve(body) } catch (e) { reject(e instanceof UserError ? e : new UserError('That is not valid JSON.')) }
     })

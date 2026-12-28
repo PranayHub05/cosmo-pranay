@@ -14,7 +14,7 @@ test('Cosmo says once that it is new, and only to somebody who had an older one'
   assert.equal(open('1.1.0', true).news(), null, 'the first Cosmo somebody has')
   assert.equal(open('1.1.0').news(), null); const v = open('2.5.0'); assert.deepEqual(v.news(), { updated: '2.5.0' })
   assert.deepEqual(open('2.5.0').news(), { updated: '2.5.0' }, 'until it was read'); v.seen(); assert.deepEqual([v.news(), open('2.5.0').news()], [null, null])
-  assert.equal(open('1.1.0').news(), null, 'going back is no news'); assert.deepEqual(open('2.5.1').news(), { updated: '2.5.1' })
+  assert.equal(open('1.1.0').news(), null, 'going back is no news'); assert.equal(open('2.5.0').news(), null, 'nor is coming back to what it had seen'); assert.deepEqual(open('2.5.1').news(), { updated: '2.5.1' })
 })
 
 test('whoever comes from 1.0.0, which kept no version, hears of it too', () => { assert.deepEqual(createVersion(createStore(openDb(':memory:')), { version: '1.1.0', first: false }).news(), { updated: '1.1.0' }) })

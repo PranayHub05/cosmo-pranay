@@ -2,6 +2,7 @@
 import { addDays, amount, api, classes, clock, dateOf, daysBetween, duration, go, html, longDate, number, percent, s, useData, useEffect, useState } from './lib.js'
 import { Button, Choice, Empty, Field, Icon, Meter, Num, Switch, Time, ask, attempt, toast, useForm, failed } from './ui.js'
 import { Forest } from './forest.js'
+import { readChapters } from './chapters.js'
 import { SessionRow } from './log.js'
 import { openSession } from './session.js'
 import { begin, pick } from './topic.js'
@@ -13,14 +14,6 @@ const videoAt = (goal, ref) => `https://www.youtube.com/watch?v=${ref}${goal.sou
 
 const TIMED = { playlist: true, hours: true }
 const perHour = (kind, pace) => `${number(pace, 1)} ${kind === 'book' ? 'pages' : 'questions'} an hour`
-
-/** "Title, 105" or "105 Title", a line for each chapter. */
-export function readChapters(text) {
-  return text.split('\n').map(line => {
-    const a = /^(.*?)[\s,;.:–-]*\b(\d{1,5})\s*$/.exec(line), b = /^\s*(\d{1,5})[\s,;:–-]+(.*)$/.exec(line)
-    return a && a[1].trim() ? { title: a[1].trim(), page_from: Number(a[2]) } : b && b[2].trim() ? { title: b[2].trim(), page_from: Number(b[1]) } : line.trim() ? { title: line.trim(), page_from: null } : null
-  }).filter(Boolean)
-}
 
 function useEstimate(input) {
   const [out, set] = useState(null), key = JSON.stringify(input)
@@ -61,7 +54,7 @@ function Editor({ old, home }) {
     plan: old.per_day ? 'day' : old.deadline ? 'by' : 'none', deadline: old.deadline ?? addDays(home.today, 30), per_day: old.per_day ?? { playlist: 3600, book: 20, questions: 20, hours: 3600 }[kind],
     chapters: (kind === 'book' ? old.items : []).map(i => `${i.title}, ${i.page_from}`).join('\n'),
   })
-  const [busy, setBusy] = useState(false), total = old.plan.remaining + (v.total ?? 0) - old.total
+  const [asWas] = useState(v.chapters.trim()), [busy, setBusy] = useState(false), total = old.plan.remaining + (v.total ?? 0) - old.total
   const plan = { per_day: v.plan === 'day' ? v.per_day : null, deadline: v.plan === 'by' ? v.deadline || null : null }
   const e = useEstimate(total > 0 && (v.plan !== 'by' || v.deadline > home.today) ? { kind, total, speed: v.speed, except: old.id, ...plan } : null)
 
@@ -93,6 +86,7 @@ function Editor({ old, home }) {
           ${TIMED[kind] ? html`<div class="field"><span class="label">${kind === 'playlist' ? 'Already watched' : 'Already done'}</span><${Time} value=${v.done_before} onChange=${set('done_before')} /></div>` : html`<${Field} label=${kind === 'book' ? 'Already read to page' : 'Already solved'}><${Num} value=${v.done_before || null} max=${(v.total ?? 1) - 1} onChange=${n => put({ done_before: n ?? 0 })} /><//>`}
         </div>
         ${kind === 'book' && html`<${Field} label="Chapters" hint="One to a line, with the page it starts on. Today then names the chapter you are in. You can leave this empty."><textarea rows="5" value=${v.chapters} onInput=${set('chapters')} placeholder=${'Processes, 105\nThreads, 159\nCPU scheduling, 199'}></textarea><//>`}
+        ${kind === 'book' && v.chapters.trim() !== asWas && html`<div><p class="hint">This is how Cosmo reads it:</p><ul class="understood">${readChapters(v.chapters).map((c, i) => html`<li key=${i}>${c.title}, ${c.page_from ? `page ${c.page_from}` : html`<span class="bad-text">which page?</span>`}</li>`)}</ul></div>`}
         <div class="field"><span class="label">Plan</span><${Choice} label="Plan" value=${v.plan} onChange=${set('plan')} options=${[['by', 'Finish by a date'], ['day', 'So much a day'], ['none', 'No plan']]} />
           ${v.plan === 'by' && html`<input class="date" type="date" aria-label="Finish by" required value=${v.deadline} onInput=${set('deadline')} />`}
           ${v.plan === 'day' && (TIMED[kind] ? html`<${Time} value=${v.per_day} onChange=${set('per_day')} />` : html`<${Num} required value=${v.per_day} min=${1} suffix=${`${noun.toLowerCase()} a day`} onChange=${set('per_day')} />`)}
@@ -171,7 +165,7 @@ export function GoalPage({ at: [id] }) {
     setBusy(true)
     const out = await attempt('POST', `/goals/${g.id}/refresh`)
     setBusy(false)
-    if (out) toast(out.added ? `${out.added} new video${s(out.added)} added at the end.` : 'There is nothing new in the playlist.')
+    if (out) toast([out.added && `${out.added} new video${s(out.added)}.`, out.removed && `${out.removed} that ${out.removed === 1 ? 'is' : 'are'} no longer in the playlist taken out.`].filter(Boolean).join(' ') || 'There is nothing new in the playlist.')
   }
   async function remove() {
     const time = plan.spent > 0, sure = await ask(`Delete “${g.title}”?`, { yes: 'Delete', danger: true, text: time ? `The ${duration(plan.spent)} you logged on it stay in your record and your forest.` : 'Nothing was logged on it yet.' })

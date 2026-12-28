@@ -1,7 +1,7 @@
 // The running clock: one long countdown over your own forest, a short break, and how it went written down in between.
-import { api, classes, clock, duration, html, inApp, number, render, timeOf, useData, useEffect, useRef, useState } from './lib.js'
+import { api, classes, clock, duration, html, inApp, lastWords, number, render, timeOf, useData, useEffect, useRef, useState } from './lib.js'
 import { Button, Icon, attempt, failed, typing } from './ui.js'
-import { act, timer } from './timer-client.js'
+import { act, parked, timer } from './timer-client.js'
 import { Strip, sort, writing } from './session.js'
 import { TopicButton, begin } from './topic.js'
 import { end, toggle } from './player.js'
@@ -48,9 +48,15 @@ function Mini() {
 }
 
 function Distraction({ onClose }) {
-  const [note, setNote] = useState('')
-  return html`<form class="joined" onSubmit=${e => { e.preventDefault(); act('distraction', { note }); onClose() }}>
-    <input autofocus maxlength="300" ref=${el => el?.focus()} placeholder="What was it? Park it here for later" value=${note} onInput=${e => setNote(e.target.value)} onKeyDown=${e => { if (e.key === 'Escape') onClose() }} aria-label="What distracted you" /><button class="btn">Note it</button></form>`
+  const [note, say] = useState(''), setNote = x => { parked.note = x; say(x) }
+  // Left before it was noted: it is noted then.
+  useEffect(() => {
+    const leave = () => { if (parked.note.trim()) lastWords('POST', '/timer', { action: 'distraction', note: parked.note, id: timer.get().state?.id }) }
+    addEventListener('pagehide', leave)
+    return () => { removeEventListener('pagehide', leave); const { note } = parked; parked.note = ''; if (note.trim()) act('distraction', { note }) }
+  }, [])
+  return html`<form class="joined" onSubmit=${e => { e.preventDefault(); if (!note.trim()) act('distraction', { note }); onClose() }}>
+    <input autofocus maxlength="300" ref=${el => el?.focus()} placeholder="What was it? Park it here for later" value=${note} onInput=${e => setNote(e.target.value)} onKeyDown=${e => { if (e.key === 'Escape') { setNote(''); onClose() } }} aria-label="What distracted you" /><button class="btn">Note it</button></form>`
 }
 
 function Away({ state }) {

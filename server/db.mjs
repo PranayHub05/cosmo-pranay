@@ -2,6 +2,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { seedSyllabus } from './syllabus.mjs'
 
 // Each entry upgrades the file by one version, and never changes once released. It may add what it likes, but whatever is there already has to stay as it is: that is
@@ -216,13 +217,14 @@ const UPDATE_COPIES_KEPT = 5
  * fails, or something were missing or different afterwards that no step had named, the file stays as it was. `steps` is only another list in the tests.
  */
 export function bringUpToDate(db, { keep = null, steps = MIGRATIONS, upTo = steps.length } = {}) {
-  const from = db.prepare('pragma user_version').get().user_version, copy = keep && from > 0 && from < upTo ? join(keep, `before-update-${new Date().toISOString().replace(/[:.]/g, '-')}.db`) : null
+  const versionOf = () => db.prepare('pragma user_version').get().user_version, from = versionOf(), copy = keep && from > 0 && from < upTo ? join(keep, `before-update-${new Date().toISOString().replace(/[:.]/g, '-')}.db`) : null
   if (from > steps.length) throw new Error('Your data was written by a newer version of Cosmo. Update the app to open it.')
   if (from >= upTo) return
-  if (copy) try { copyTo(db, copy) } catch (e) { throw new Error(`Cosmo couldn’t keep a copy of your data before the update, so it changed nothing (${e.message}).`, { cause: e }) }
-  const before = recordOf(db)
+  if (copy) try { copyTo(db, copy) } catch (e) { if (isDamage(e)) throw e; throw new Error(`Cosmo couldn’t keep a copy of your data before the update, so it changed nothing (${e.message}).`, { cause: e }) }
   try {
     transaction(db, () => {
+      if (versionOf() !== from) return // another Cosmo was quicker
+      const before = recordOf(db)
       let was = null; const changes = []
       for (let v = from; v < upTo; v++) {
         if (from > 0 && !was && v >= FIRST_RELEASED) was = remember(db)
@@ -236,20 +238,37 @@ export function bringUpToDate(db, { keep = null, steps = MIGRATIONS, upTo = step
       was?.forget()
       db.exec(`pragma user_version = ${upTo}`)
     })
-  } catch (e) { throw new Error(`Your data could not be brought up to date (${e.message}). It is as it was before.${copy ? ` There is a copy too: ${copy}` : ''}`, { cause: e }) }
+  } catch (e) {
+    // Cosmo may try this again and again: one copy of what it couldn't bring up to date is enough.
+    const kept = copy && join(keep, 'not-updated.db'); if (copy) try { renameSync(copy, kept) } catch { /* it keeps the name it has */ }
+    if (isDamage(e)) throw e
+    throw new Error(`Your data could not be brought up to date (${e.message}). It is as it was before.${copy ? ` There is a copy too: ${existsSync(copy) ? copy : kept}` : ''}`, { cause: e })
+  }
   if (copy) for (const f of readdirSync(keep).filter(f => /^before-update-.+\.db$/.test(f)).sort().slice(0, -UPDATE_COPIES_KEPT)) rmSync(join(keep, f), { force: true })
 }
 
+/** SQLite's own numbers for a file it can't make sense of, and for one that another program is writing to. */
+const DAMAGED = [11, 26], BUSY = [5, 6], isDamage = e => DAMAGED.includes(e.errcode & 0xff)
+
 /** Opens a data file, and brings one of an older Cosmo up to date: see bringUpToDate. */
 export function openDb(file, more = {}) {
-  if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })
+  if (file !== ':memory:') makeFolder(dirname(file))
   const db = new DatabaseSync(file)
   try {
-    db.exec('pragma foreign_keys = off; pragma journal_mode = wal; pragma synchronous = full; pragma busy_timeout = 3000') // off while tables are rebuilt
+    db.exec('pragma busy_timeout = 3000; pragma foreign_keys = off; pragma journal_mode = wal; pragma synchronous = full') // off while tables are rebuilt
     bringUpToDate(db, more)
     db.exec('pragma foreign_keys = on')
-  } catch (e) { db.close(); throw e }
+  } catch (e) {
+    db.close()
+    if (isDamage(e)) throw new Error('Your data file is damaged, and Cosmo can’t read it. It was left as it is.', { cause: e })
+    if (BUSY.includes(e.errcode & 0xff)) throw new Error('Another program is using your data file. Close it, then open Cosmo again.', { cause: e })
+    throw e
+  }
   return db
+}
+
+export function makeFolder(dir) {
+  try { mkdirSync(dir, { recursive: true }) } catch (e) { throw ['EEXIST', 'ENOTDIR'].includes(e.code) ? new Error(`Cosmo needs a folder at ${dir}, but there is a file with that name.`, { cause: e }) : e }
 }
 
 export function transaction(db, work) {
@@ -277,11 +296,23 @@ export function copyTo(db, file) {
   db.prepare('vacuum into ?').run(unfinished); renameSync(unfinished, file)
 }
 
-/** One copy of the data file a day, the last two weeks of them. */
+/** How much somebody entered: nothing in a new Cosmo, whose subjects and topics come with it. */
+function entriesIn(db) {
+  const n = from => { try { return db.prepare(`select count(*) n from ${from}`).get().n } catch { return 0 } }
+  return ['sessions', 'goals', 'attempts', 'marks', "topics where notes <> '' or link <> ''"].reduce((sum, t) => sum + n(t), 0)
+}
+/** The same for a copy, which is only looked at. One that can't be read holds nothing. */
+export function entriesOf(file) {
+  const url = pathToFileURL(file); let db
+  try { db = new DatabaseSync(url.host ? file : `${url}?immutable=1`, { readOnly: true }); db.prepare('select 1 from subjects').get(); return entriesIn(db) } catch { return 0 } finally { db?.close() }
+}
+
+/** One copy of the data file a day, the last two weeks of them. An older one that holds more than there is now stays: something may have been lost. */
 export function backup(db, dir, day) {
   const file = join(dir, `cosmo-${day}.db`)
   if (existsSync(file)) return null
   copyTo(db, file)
-  for (const f of [...copiesIn(dir).slice(0, -BACKUPS_KEPT), ...readdirSync(dir).filter(f => /^cosmo-[\d-]{10}\.db\.part$/.test(f))]) rmSync(join(dir, f))
+  const now = entriesIn(db)
+  for (const f of [...copiesIn(dir).slice(0, -BACKUPS_KEPT).filter(f => entriesOf(join(dir, f)) <= now), ...readdirSync(dir).filter(f => /^cosmo-[\d-]{10}\.db\.part$/.test(f))]) rmSync(join(dir, f))
   return file
 }

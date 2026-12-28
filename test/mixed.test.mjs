@@ -95,3 +95,21 @@ test('the page gets a test, saves answers and hands it in', async () => {
     assert.deepEqual([(await send('GET', '/today')).body.test, (await send('POST', `/practice/tests/${id}`, { position: 1, answer: 'A', seconds: 1 })).status], [null, 409])
   } finally { web.close(); web.closeAllConnections() }
 })
+
+test('practice right after a test counts for its topic, not for the test', () => {
+  const { c, store, mixed, practice, begin, say, right, sessions, OS } = open(), id = begin([OS], 4), { questions } = mixed.test(id); c.t += 5 * MIN
+  questions.forEach((q, i) => say(id, i + 1, right(q))); mixed.end(id)
+  const others = ALL.filter(q => q.topic === 'Deadlock' && q.type === 'one' && !questions.some(x => x.id === q.id)).slice(0, 3); for (const q of others) { c.t += MIN; practice.attempt(q.id, { answer: 'B', seconds: 60 }) }
+  assert.deepEqual(sessions().map(s => [s.note, s.amount, s.focus_s, s.topics[0]?.title]), [['', 3, 180, 'Deadlock'], ['Mixed test', 4, 300, undefined]]); assert.equal(store.topics().find(t => t.title === 'Deadlock').solved, 3)
+})
+
+test('a test whose time ran out while the questions were missing waits for them', () => {
+  const { c, mixed, practice, begin, say, right, sessions } = open(), id = begin(), { questions } = mixed.test(id); say(id, 1, right(questions[0])); say(id, 2, right(questions[1])); practice.use(null)
+  refuses(() => mixed.end(id), /questions are missing/); c.t += 40 * MIN; assert.deepEqual([mixed.running(), sessions().length], [null, 0])
+  practice.use({ ...bank, close() {} }); mixed.running(); assert.deepEqual(sessions().map(s => [s.amount, s.correct, s.focus_s]), [[2, 2, 1800]]); assert.equal(mixed.test(id).right, 2)
+})
+
+test('a question tried in Practice while the test ran keeps that result', () => {
+  const { c, mixed, practice, begin, say, sessions } = open(), id = begin(), q = mixed.test(id).questions.findIndex(q => q.type === 'one'), about = mixed.test(id).questions[q]
+  say(id, q + 1, 'A'); c.t += 5 * MIN; practice.attempt(about.id, { answer: 'B', seconds: 30 }); c.t += MIN; mixed.end(id); assert.equal(practice.question(about.id).state, 'solved'); assert.equal(sessions().length, 2)
+})

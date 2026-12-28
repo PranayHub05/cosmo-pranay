@@ -43,6 +43,10 @@ async function open(how = {}, over = {}) {
 }
 const step = ({ it }) => (({ step, error }) => [step, error])(it.state())
 
+test('a book of the right size with something else in it is not taken', async () => {
+  const t = await open({ 2: 'other' }); await quiet(async () => { t.it.get(); await t.it.settled() }); assert.deepEqual([step(t)[0], /arrived damaged/.test(step(t)[1]), t.made.length], ['failed', true, 0])
+})
+
 test('one click: the books are fetched, read, and gone again', async () => {
   const t = await open({ 2: 'moved' })
   assert.deepEqual([step(t), t.size()], [[null, undefined], 0])

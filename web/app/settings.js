@@ -4,6 +4,7 @@ import { Button, Choice, Field, Num, Switch, Time, ask, attempt, failed, toast }
 import { openForestSettings } from './forest-settings.js'
 import { Figures } from './charts.js'
 import { chime } from './sound.js'
+import { timer } from './timer-client.js'
 
 const Section = ({ title, text, children }) => html`<section class="card settings"><div><h2>${title}</h2>${text && html`<p class="faint">${text}</p>`}</div><div class="stack">${children}</div></section>`
 
@@ -49,6 +50,7 @@ function Data() {
   async function load(e) {
     const [f] = e.target.files
     e.target.value = ''
+    if (f && timer.get().state?.phase === 'focus') return toast('The clock is running. Stop it first, so that this block is saved, then import.', { bad: true })
     if (!f || !await ask('Replace everything with this file?', { yes: 'Replace', danger: true, text: `All goals, sessions, ratings and settings now in Cosmo give way to what is in ${f.name}. How it is now is kept first, with the daily copies.` })) return
     if (/\.db$/i.test(f.name)) return void await attempt('POST', '/import', f, 'Your data is in.')
     try { await attempt('POST', '/import', JSON.parse(await f.text()), 'Your data is in.') } catch { toast('That isn’t a file from Cosmo.', { bad: true }) }
@@ -57,7 +59,7 @@ function Data() {
   return html`${at?.file && html`<dl class="files">
       <dt>Everything you enter</dt><dd><code>${at.file}</code>${at.app && html`<${Button} kind="quiet" onClick=${() => show({ what: 'data' })}>Show the file<//>`}</dd>
       <dt>A copy for each day, the last 14</dt><dd><code>${at.folder}</code>${at.app && html`<${Button} kind="quiet" onClick=${() => show({ what: 'copies' })}>Open the folder<//><${Button} kind="quiet" onClick=${() => attempt('POST', '/data/copies')}>Another folder…<//>`}
-        ${at.instead ? html`<p class="bad-text small" role="alert">That folder can’t be written to. The copies go to ${at.instead} until it can.</p>` : last && html`<p class="small faint">Last copy: ${last}.</p>`}</dd></dl>`}
+        ${at.nowhere ? html`<p class="bad-text small" role="alert">No copy can be made: Cosmo can’t write to this folder, nor to the one beside your data. Is the disk full?</p>` : at.instead ? html`<p class="bad-text small" role="alert">That folder can’t be written to. The copies go to ${at.instead} until it can.</p>` : last && html`<p class="small faint">Last copy: ${last}.</p>`}</dd></dl>`}
     <div class="row"><${Button} onClick=${save}>Export everything<//><${Button} onClick=${() => file.current.click()}>Import…<//><input ref=${file} type="file" accept=".json,.db" hidden onChange=${load} /></div>
     <p class="hint">Import takes an exported file or one of the daily copies, so you can go back to any of those days.</p>`
 }

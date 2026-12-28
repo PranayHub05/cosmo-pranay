@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { MIGRATIONS, openDb } from '../server/db.mjs'
+import { MIGRATIONS, bringUpToDate, openDb } from '../server/db.mjs'
 import { createStore } from '../server/store.mjs'
 import { createCopies, readCopy } from '../server/copies.mjs'
 import { start } from '../server/main.mjs'
@@ -107,10 +107,74 @@ test('closed and started again, the clock and the choice of a folder are still t
   const { body: { state } } = await one.send('POST', '/timer', { action: 'start', kind: 'study' })
   assert.equal((await one.send('POST', '/data/copies')).body.folder, elsewhere)
   await one.close()
-  assert.deepEqual(readdirSync(join(dir, 'data')), ['cosmo.db'], 'one whole file, nothing beside it')
+  assert.deepEqual(readdirSync(join(dir, 'data')), ['copies-folder.txt', 'cosmo.db'], 'one whole file, and beside it only where its copies are')
   const two = await run(dir)
   assert.deepEqual([(await two.send('GET', '/timer')).body.state.id, (await two.send('GET', '/data')).body.folder, existsSync(elsewhere)], [state.id, elsewhere, true])
   await two.close()
+})
+
+/** Fourteen days of study in a folder of the program, as its daily copies have it. */
+function studied(dir, folder = join(dir, 'Cosmo backups')) {
+  const file = join(dir, 'data', 'cosmo.db'), c = { t: at(1) }, db = openDb(file), store = createStore(db, { clock: () => c.t }), copies = createCopies({ db, store, file, folder: join(dir, 'Cosmo backups'), beside: join(dir, 'data', 'backups') })
+  if (folder !== copies.folder()) copies.moveTo(folder)
+  for (let d = 1; d <= 14; d++) { c.t = at(d); copies.keep(); store.saveSession({ started_at: at(d, 8), focus_s: 3600 }) }
+  db.close(); return { file, folder }
+}
+const hoursIn = file => { const db = new DatabaseSync(file, { readOnly: true }); try { return db.prepare('select count(*) n from sessions').get().n } finally { db.close() } }
+const begin = (dir, without) => start({ data: join(dir, 'data'), bank: join(dir, 'none.db'), copies: join(dir, 'Cosmo backups'), port: port += 20, without })
+
+test('a data file that is gone or empty: Cosmo stops and offers the newest copy, and keeps all of them', async () => {
+  for (const [how, folder] of [['gone', 'Cosmo backups'], ['empty', 'My own folder']]) {
+    const dir = place(), { file, folder: copies } = studied(dir, join(dir, folder)), there = readdirSync(copies)
+    if (how === 'gone') rmSync(file); else writeFileSync(file, '')
+    writeFileSync(`${file}-wal`, 'the last words of the old file')
+    for (let i = 0; i < 2; i++) await assert.rejects(begin(dir), e => new RegExp(how === 'gone' ? 'missing' : 'empty').test(e.message) && e.lost.path === join(copies, 'cosmo-2026-12-14.db') && e.lost.day === '2026-12-14')
+    assert.deepEqual([readdirSync(copies), existsSync(file), readFileSync(`${file}-wal`, 'utf8')], [there, how === 'empty', 'the last words of the old file'], 'nothing was touched')
+    const cosmo = await begin(dir, 'copy'), { body } = { body: await (await fetch(`${cosmo.url}api/data`)).json() }; await cosmo.close()
+    assert.deepEqual([hoursIn(file), body.folder, readdirSync(join(dir, 'data')).filter(f => f.includes('.lost-')).length], [13, copies, 1])
+  }
+})
+
+test('to begin with nothing is yours to say, and the old copies outlast the empty ones', async () => {
+  const dir = place(), { file, folder } = studied(dir); rmSync(file); await (await begin(dir, 'new')).close(); assert.equal(hoursIn(file), 0)
+  const c = { t: 0 }, db = openDb(file), store = createStore(db, { clock: () => c.t }), copies = createCopies({ db, store, file, folder, beside: join(dir, 'data', 'backups') }), rich = () => readdirSync(folder).filter(f => hoursIn(join(folder, f)) > 0).length
+  for (let d = 1; d <= 20; d++) { c.t = new Date(2027, 1, d, 10).getTime(); copies.keep() }
+  assert.equal(rich(), 13, 'all that held anything'); assert.ok(!readdirSync(folder).some(f => /-(wal|shm|journal)$/.test(f)))
+  for (let d = 1; d <= 14; d++) store.saveSession({ started_at: new Date(2027, 1, d, 8).getTime(), focus_s: 60 })
+  c.t = new Date(2027, 1, 21, 10).getTime(); copies.keep(); assert.equal(readdirSync(folder).length, 14, 'once there is more than in them, they go as they always did'); db.close()
+})
+
+test('a new Cosmo with nothing to go back to simply begins', async () => {
+  const dir = place(); mkdirSync(join(dir, 'data'), { recursive: true }); writeFileSync(join(dir, 'data', 'cosmo.db'), ''); const cosmo = await begin(dir); await cosmo.close(); assert.equal(hoursIn(join(dir, 'data', 'cosmo.db')), 0)
+  const other = place(); mkdirSync(other); writeFileSync(join(other, 'data'), 'a file'); await assert.rejects(begin(other), /needs a folder at/)
+})
+
+test('what is wrong with the data file is said in plain words, and it stays as it is', () => {
+  const dir = place(), file = join(dir, 'cosmo.db'); mkdirSync(dir)
+  writeFileSync(file, 'not a data file at all, but long enough to be looked at'.repeat(40)); const was = readFileSync(file); assert.throws(() => openDb(file), /data file is damaged/); assert.deepEqual(readFileSync(file), was)
+})
+
+test('tries to bring a file up to date that fail leave one copy, not one each, and another Cosmo may have been quicker', () => {
+  const dir = place(), file = join(dir, 'cosmo.db'), keep = join(dir, 'backups'); openDb(file).close()
+  for (let i = 0; i < 4; i++) assert.throws(() => openDb(file, { keep, steps: [...MIGRATIONS, 'no step'] }), /as it was before/)
+  assert.deepEqual(readdirSync(keep), ['not-updated.db'])
+  const steps = [...MIGRATIONS, 'create table later(id integer primary key) strict'], one = new DatabaseSync(file), real = one.prepare.bind(one); let first = true
+  one.prepare = sql => { const q = real(sql); if (first && sql === 'pragma user_version') { first = false; const v = q.get(); openDb(file, { steps }).close(); return { get: () => v } } return q }
+  one.exec('pragma foreign_keys = off'); bringUpToDate(one, { steps }); assert.equal(real('pragma user_version').get().user_version, steps.length); one.close()
+})
+
+test('no folder takes a copy: Cosmo says so, and names none that does', () => {
+  const { copies, folder, beside } = open(); writeFileSync(folder, ''); writeFileSync(beside, ''); const { error } = console; console.error = () => {}; quiet(copies.keep); console.error = error
+  assert.deepEqual([copies.state().nowhere, copies.state().instead, copies.state().last], [true, null, null])
+})
+
+test('nothing is imported while the clock or a test runs, and only the last copies made before an import are kept', async () => {
+  const dir = place(), { send, close } = await run(dir), folder = join(dir, 'Cosmo backups'), data = (await send('GET', '/export')).body, kept = () => readdirSync(folder).filter(f => f.startsWith('before-import-')).length
+  await send('POST', '/timer', { action: 'start', kind: 'study' }); const { status, body } = await send('POST', '/import', data); assert.deepEqual([status, /clock is running/.test(body.error), kept()], [409, true, 0]); await send('POST', '/timer', { action: 'discard' })
+  const db = new DatabaseSync(join(dir, 'data', 'cosmo.db')); db.prepare("insert into tests(at, day, limit_s, subjects) values (?, '2026-12-28', 600, '[1]')").run(Date.now()); assert.match((await send('POST', '/import', data)).body.error, /test is running/); db.exec('delete from tests'); db.close()
+  assert.equal((await send('POST', '/import', { ...data, marks: [{ day: 'x', icon: 'pin', name: '' }] })).status, 400); assert.equal(kept(), 0, 'none for a file that is refused')
+  for (let i = 0; i < 7; i++) assert.equal((await send('POST', '/import', data)).status, 200)
+  assert.equal(kept(), 5); await close()
 })
 
 test('another program on its port only means the next one', async () => {

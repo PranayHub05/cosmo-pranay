@@ -7,6 +7,38 @@ second number, corrections the third.
 
 ## [Unreleased]
 
+### Changed
+
+- **Speed:** Today, Stats and the forest open faster, also after years of study, and the screens redraw only what changed. Thanks to PranayHub05.
+- **Import** waits until the clock and a mixed test are over, so that neither is lost.
+- **Look for new videos** now follows the playlist on YouTube: new titles, another order, and videos that are gone. A video you have watched some of always stays.
+- **Chapters of a book:** Cosmo shows how it reads each line before you save. “45-60” is page 45, “1,024” is page 1024, and for “Chapter 12” it asks for the page.
+- **Deleting a topic or a subject** says so when notes and links you wrote go with it.
+- **The exam date** can be up to ten years away, and a book can’t end before the page you have read to.
+
+### Fixed
+
+- **Your data:** if the data file is missing or empty, Cosmo no longer begins with a blank one. It offers to go on from the newest copy, and copies that hold more than there is now are kept.
+- **Notes** you typed are kept when you close a topic, leave the page or close Cosmo before saving. That goes for notes after a block, for “Already did”, and for a distraction still being typed.
+- **Practice after a mixed test** counts for its topic again, instead of for the test.
+- **The clock:** deleting the book, playlist or topic it runs on no longer jams it. The block is saved without it.
+- **10 more minutes** keeps a time you corrected in the break, and adds to it.
+- **Long blocks:** one of more than 16 hours could never be ended. It is saved with 16 now.
+- **The computer’s clock:** setting it back during a block no longer takes study time away.
+- **Mixed tests** whose time ends while the questions are missing wait for them, instead of counting nothing.
+- **Crashes:** a block can’t be saved twice, and an answer in Practice can’t lose its result but keep its time.
+- **Numbers in Practice:** “5,0” is read as 5, not 50. An answer that is a whole number has to be exact.
+- **Practice during a mixed test:** a question you try there as well keeps the result from Practice.
+- **When the day begins:** changing it also moves your list and your questions to the right day.
+- **Changing a session** to another question set keeps how many you solved and got right.
+- **Stats:** 90 days and a year are exactly that long.
+- **Memory:** “remembered” no longer reads too high when the computer’s clock was set back.
+- **Copies:** those made before an import no longer pile up, and Settings says so when no copy can be made.
+- **Messages** about damaged files, imports, YouTube and the weather are in plain words. An imported file with impossible dates or numbers is refused.
+- **Downloaded books** that arrive damaged are noticed.
+- **Small windows:** a subject’s page shows its last column.
+- Project: the tests cover all of this, and those for updates take one file of each layout.
+
 ## [1.2.0] - 2026-12-28
 
 ### Added

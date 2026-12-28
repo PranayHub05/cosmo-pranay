@@ -33,10 +33,12 @@ export function createMixed({ store, practice, random = Math.random }) {
   const row = id => { const t = db.prepare('select * from tests where id = ?').get(id); need(t, 'That test no longer exists.', 404); return t }
   const asked = id => db.prepare('select position, question, answer, seconds from test_questions where test_id = ? order by position').all(id)
   const endOf = t => t.at + t.limit_s * 1000
+  /** Without the questions nobody can say what was right: an answered test then waits for them, and is written down once they are back. */
+  const mustWait = t => !practice.bank && asked(t.id).some(a => a.answer)
   /** The one that is running, if there is one. Its time may have run out while nobody looked. */
   function running() {
     const t = db.prepare('select * from tests where ended_at is null order by id desc limit 1').get()
-    if (t && store.now() >= endOf(t) + LATE) { finish(t); return null }
+    if (t && store.now() >= endOf(t) + LATE) { if (!mustWait(t)) finish(t); return null }
     return t ?? null
   }
 
@@ -48,7 +50,9 @@ export function createMixed({ store, practice, random = Math.random }) {
     store.together(() => {
       const session = !focus && !tries.length ? null : store.saveSession({ kind: 'questions', source: 'timer', started_at: end - focus * 1000, ended_at: end, focus_s: focus, amount: tries.length, correct: right.reduce((a, b) => a + b, 0), note: 'Mixed test' }).id
       const put = db.prepare('insert into attempts(question, topic_id, session_id, at, day, seconds, answer, correct) values (?, ?, ?, ?, ?, ?, ?, ?)')
-      tries.forEach((a, i) => put.run(a.question, topicOf.get(a.about.topic) ?? null, session, end, day, a.seconds, a.answer, right[i]))
+      // Tried in Practice too while the test ran: that one showed the solution, so it is the last word.
+      const since = db.prepare('select min(at) at from attempts where question = ? and at between ? and ?')
+      tries.forEach((a, i) => put.run(a.question, topicOf.get(a.about.topic) ?? null, session, (since.get(a.question, t.at, end).at ?? end + 1) - 1, day, a.seconds, a.answer, right[i]))
       db.prepare('update tests set ended_at = ?, session_id = ? where id = ?').run(end, session, t.id)
     })
   }
@@ -95,7 +99,7 @@ export function createMixed({ store, practice, random = Math.random }) {
   return {
     overview, begin, test, answer,
     /** Hands it in, before the time is up or right after. */
-    end(id) { const t = row(id); if (t.ended_at == null) finish(t); return db.prepare('select 1 from tests where id = ?').get(id) ? test(id) : null },
+    end(id) { const t = row(id); if (t.ended_at == null) { need(!mustWait(t), 'The questions are missing just now. Your answers are kept, and the test is marked once the questions are back in Practice.', 409); finish(t) } return db.prepare('select 1 from tests where id = ?').get(id) ? test(id) : null },
     /** For the clock at the top: which test runs, and until when. */
     running() { const t = running(); return t && { id: t.id, ends: endOf(t) } },
   }

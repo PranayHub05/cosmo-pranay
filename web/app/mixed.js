@@ -1,7 +1,7 @@
 // A mixed test: tick subjects, set how many questions and how long, and answer them against the clock. The questions, your answers and the time are kept by
 // Cosmo's program (server/mixed.mjs), so a test survives a closed window, and what is right gets here only when it is over.
 import { api, changed, classes, clock, duration, go, html, number, s, useData, useEffect, useRef, useState, whenOf } from './lib.js'
-import { Button, Empty, Field, Icon, Num, ask, attempt, closeAll, typing } from './ui.js'
+import { Button, Empty, Field, Icon, Num, ask, attempt, closeAll, failed, typing } from './ui.js'
 import { Sign } from './signs.js'
 import { Body, LEVEL, choosing, kindOf, letterOf, nameOf, reveal } from './question.js'
 import { Framed } from './side.js'
@@ -49,7 +49,7 @@ function Running({ t, onOver }) {
     over.current = true; closeAll()
     for (;; await new Promise(r => setTimeout(r, 1500))) { // until Cosmo is there and has all you said
       await save(); if (unsaved.current.size && Date.now() < until.current) continue
-      try { onOver(await api('POST', `/practice/tests/${t.id}/end`, {})); return changed() } catch (e) { if (e.status) return onOver(null) }
+      try { onOver(await api('POST', `/practice/tests/${t.id}/end`, {})); return changed() } catch (e) { if (e.status) { failed(e); return onOver(null) } }
     }
   }
   useEffect(() => {

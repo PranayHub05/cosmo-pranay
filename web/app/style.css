@@ -492,7 +492,7 @@ input[type=color] { width: 44px !important; min-height: 32px !important; padding
   .questions.wrong-ones a, .questions.tested a { grid-template-columns: 24px minmax(0, 1fr) auto; } .questions.wrong-ones .level { display: none; } .questions.wrong-ones a > .figure { display: block; }
   .nth { display: none; } .pick { grid-template-columns: 40px minmax(0, 1fr) auto; } .pick .pick-acts { grid-column: 3; grid-row: 1; } .pick .kind { grid-column: 2; grid-row: 2; } .pick .took { grid-column: 3; grid-row: 2; } .pick.done .kind { display: none; } .pick:not(.done) .took { display: none; }
   .pick-acts .btn { opacity: 1; }
-  .topics th:not(:first-child), .topics td:not(:first-child) { width: auto; padding-right: 2px; white-space: nowrap; }
+  .topics th:not(:first-child), .topics td:not(:first-child) { width: auto; padding-right: 2px; } .topics td:first-child { overflow-wrap: anywhere; }
   .notes { grid-template: auto auto auto 72px / minmax(0, 1fr); } .curve { grid-area: auto; }
 
   #page > table.today, .today tbody { width: 100%; }

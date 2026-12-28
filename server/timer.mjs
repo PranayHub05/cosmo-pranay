@@ -4,6 +4,7 @@
 // A block on a playlist whose videos can be played here follows the player: it begins paused, runs while the video does, and
 // `video` is where that is. The page reports each stretch of it that was watched, and the stretches are saved with the session.
 import { need } from './errors.mjs'
+import { LONGEST_SESSION } from './store.mjs'
 
 const MIN = 60_000
 /** A pause or an overrun this long means you left the desk. It ends the sitting instead of counting as lost time. */
@@ -16,6 +17,8 @@ export const PLAYER_GONE = 20_000
 const AGO = 60_000
 /** Shorter than this is a false start. */
 const LEAST = MIN
+/** The computer's clock may be put right by a moment. Further back than this, it was set back. */
+const SET_BACK = 1000
 
 /** Time focused so far. */
 export const elapsedOf = (s, now) => (s.pausedAt ?? now) - s.startedAt - (s.paused ?? 0)
@@ -28,9 +31,18 @@ export function createTimer(store) {
   const put = s => { const next = s && { ...s, rev: (store.read('timer')?.rev ?? 0) + 1 }; store.write('timer', next); return next }
   const minutes = (v, name, most = 480) => { need(typeof v === 'number' && v >= 1 && v <= most, `The ${name} can be from 1 to ${most} minutes.`); return Math.round(v * MIN) }
 
+  /** Somebody set the computer's clock back: the block moves with it, so that what was studied until the page last showed it is still studied. */
+  function setBack(s) {
+    const last = s && Math.max(s.startedAt, s.pausedAt ?? 0, s.seenAt ?? 0, s.resumedAt ?? 0), by = s ? last - now() : 0
+    if (by <= SET_BACK) return s
+    const move = s => s && { ...s, startedAt: s.startedAt - by, ...Object.fromEntries(['pausedAt', 'seenAt', 'resumedAt'].filter(k => s[k]).map(k => [k, s[k] - by])), ...(s.away && { away: { from: s.away.from - by, to: s.away.to - by } }),
+      ...(s.distractions && { distractions: s.distractions.map(d => ({ ...d, at: d.at - by })) }), ...(s.watched && { watched: s.watched.map(w => ({ ...w, at: w.at - by })) }), ...(s.goesOn && { goesOn: { ...s.goesOn, at: s.goesOn.at - by } }), ...(s.back && { back: move(s.back) }) }
+    return put(move(s))
+  }
+
   /** The state now. A break nobody came back from is over by itself. */
   function current() {
-    const s = store.read('timer')
+    const s = setBack(store.read('timer'))
     if (s?.phase === 'break' && now() - s.startedAt - s.length >= SITTING_OVER) return put(null)
     if (s?.phase === 'focus' && s.video && !s.pausedAt && now() - s.seenAt > PLAYER_GONE) return put({ ...s, pausedAt: s.seenAt, gone: true })
     return s
@@ -77,14 +89,17 @@ export function createTimer(store) {
 
   /** Writes the block down as a session, unless it was a false start. One taken up again after its break goes on in the session it has. */
   function save(s, end) {
-    const focus = end - s.startedAt - s.paused, old = s.goesOn && written(s.goesOn.id)
+    const focus = end - s.startedAt - s.paused, old = s.goesOn && written(s.goesOn.id), clock = Math.round(focus / 1000)
     if (focus < LEAST) return null
+    // You may have corrected its time in the break: only what the clock counted since then is added.
+    const time = Math.max(0, old && s.goesOn.clock != null ? old.focus_s + clock - s.goesOn.clock : clock), most = time > LONGEST_SESSION
     const parked = s.distractions.filter(d => !old || d.at > s.goesOn.at).map(d => d.note).filter(Boolean).map(n => `- ${n}`)
-    const took = { ended_at: end, focus_s: Math.round(focus / 1000), lost_s: Math.round((s.paused + s.lost) / 1000), distractions: s.distractions.length, note: [old ? old.note : s.note, ...parked].filter(Boolean).join('\n') }
+    const took = { ended_at: end, focus_s: most ? LONGEST_SESSION : time, lost_s: Math.min(86_400, Math.round((s.paused + s.lost) / 1000)), distractions: s.distractions.length, note: [old ? old.note : s.note, ...parked].filter(Boolean).join('\n') }
     if (s.watched) took.watched = s.watched
+    if (old && old.started_at > end) took.started_at = s.startedAt // the computer's clock was set back since
     const saved = old ? store.saveSession(took, old.id) : store.saveSession({ goal_id: s.goal_id, topic_id: s.topic_id, todo_id: s.todo_id, kind: { review: 'review', solve: 'questions' }[s.kind], source: 'timer', started_at: s.startedAt, ...took })
     if (s.kind === 'solve') store.takeIn(saved.id, s.startedAt, end)
-    return saved
+    return { ...saved, clock, ...(most && { most: LONGEST_SESSION }) }
   }
 
   /** Time away from the desk: lost if it was short, the end of the sitting if it wasn't. */
@@ -138,13 +153,13 @@ export function createTimer(store) {
       const end = s.pausedAt ?? (atZero ? Math.min(now(), zero) : now()), saved = save(s, end)
       if (!saved) return { state: put(null), saved, short: true }
       const long = longBreakEvery > 0 && s.round % longBreakEvery === 0
-      return { saved, state: put({ id: now(), phase: 'break', startedAt: atZero ? end : now(), length: (long ? longBreakMinutes : breakMinutes) * MIN, long, round: s.round, todo_id: s.todo_id, kind: s.kind, goal_id: s.goal_id, topic_id: s.topic_id, session_id: saved.id, back: s }) }
+      return { saved, state: put({ id: now(), phase: 'break', startedAt: atZero ? end : now(), length: (long ? longBreakMinutes : breakMinutes) * MIN, long, round: s.round, todo_id: s.todo_id, kind: s.kind, goal_id: s.goal_id, topic_id: s.topic_id, session_id: saved.id, clock: saved.clock, back: s }) }
     },
     /** "I'm not done": the block goes on as if the break never began, with whatever was written down about it. */
     back({ minutes: more = 10 }, s) {
       need(s?.phase === 'break' && s.back, 'There is no block to go back to.', 409)
       // A video stopped for the break: it goes on when it plays again.
-      const was = { ...s.back, id: now(), goesOn: { id: s.session_id, at: s.startedAt }, pausedAt: s.back.video ? s.startedAt : null, away: null, seenAt: now() }
+      const was = { ...s.back, id: now(), goesOn: { id: s.session_id, at: s.startedAt, clock: s.clock }, pausedAt: s.back.video ? s.startedAt : null, away: null, seenAt: now() }
       return { state: put({ ...was, length: Math.max(was.length, elapsedOf(was, now()) + minutes(more, 'extra time')) }) }
     },
     /** Done for now. */
@@ -172,14 +187,19 @@ export function createTimer(store) {
   const focusing = s => need(s?.phase === 'focus', 'No focus session is running.', 409)
   const since = ago => { need(Number.isInteger(ago) && ago >= 0 && ago <= AGO, 'That is not a moment ago.'); return ago }
 
+  /** What was being typed about a distraction when the block ended. */
+  const withParked = (s, { parked }) => (s?.phase === 'focus' && typeof parked === 'string' && parked.trim() ? { ...s, distractions: [...s.distractions, { at: now(), note: parked.trim().slice(0, 300) }] } : s)
+
   return {
     current,
-    /** `id` is the block the button belonged to: a second tab can't end the next one by mistake. */
-    act(action, input = {}) {
+    /** Questions answered in the break made its session longer. That is no correction of yours: if the block goes on, the break counts, and they are in it. */
+    longer(id, seconds) { const s = store.read('timer'); if (s?.phase === 'break' && s.session_id === id && s.clock != null) put({ ...s, clock: s.clock + seconds }) },
+    /** `id` is the block the button belonged to: a second tab can't end the next one by mistake. The session and the clock are written together, or neither. */
+    act: (action, input = {}) => store.together(() => {
       const s = current()
       need(Object.hasOwn(actions, action), 'Unknown timer action.')
       need(input.id == null || input.id === s?.id, 'That block has already ended.', 409)
-      return actions[action](input, s)
-    },
+      return actions[action](input, withParked(s, input))
+    }),
   }
 }

@@ -24,6 +24,9 @@ export async function api(method, path, body) {
   return out
 }
 
+/** What was typed and not saved yet, sent when the page is closed: it still arrives when the page is gone. Up to 60 KB. */
+export const lastWords = (method, path, body) => { fetch('/api' + path, { method, keepalive: true, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {}) }
+
 /** path -> what the server last said, and the components showing it */
 const live = new Map()
 let retry = 0

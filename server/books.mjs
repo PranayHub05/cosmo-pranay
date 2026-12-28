@@ -36,7 +36,7 @@ export function createBooks({ file, folder, practice, books = BOOKS, from = FROM
   const total = books.reduce((n, b) => n + b.size, 0)
 
   /** One book, unless an earlier try got it already. */
-  async function get({ name, sha256 }, came) {
+  async function get({ name, size: known, sha256 }, came) {
     const path = join(folder, name), unfinished = `${path}.part`
     if (existsSync(path) && await sumOf(path) === sha256) return path
     const quiet = new AbortController(); let timer
@@ -49,6 +49,8 @@ export function createBooks({ file, folder, practice, books = BOOKS, from = FROM
       const count = new Transform({ transform(part, _, on) { heard(); n += part.length; came(n); on(null, part) } })
       await pipeline(r.body, count, createWriteStream(unfinished), { signal: quiet.signal }).catch(e => { throw e.code === 'ENOSPC' ? new UserError('There is no room left on the disk.') : new UserError('The download broke off. Try again: what is here already stays.') })
       need(size == null || n === size, 'The download broke off. Try again: what is here already stays.')
+      // Another size is another edition, and may be read all the same. The right size with something else in it is not what was sent.
+      need(n !== known || await sumOf(unfinished) === sha256, 'A book arrived damaged. Try again: what is here already stays.')
       renameSync(unfinished, path)
       return path
     } finally { clearTimeout(timer) }

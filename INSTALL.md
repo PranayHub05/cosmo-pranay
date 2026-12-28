@@ -226,10 +226,12 @@ It is in plain files on your computer. There is no account, and nobody else gets
 | A copy of your data for each day, the last 14 | `Documents\Cosmo backups` |
 
 Settings → **Your data** opens these places and lets you choose another folder for the copies, such as OneDrive or a USB stick. If that folder can't be written to one day,
-the copies go to `AppData\Roaming\Cosmo\backups` until it can.
+the copies go to `AppData\Roaming\Cosmo\backups` until it can. A copy that holds more than there is now is never removed for a newer one.
+
+If your data file is ever missing or empty, Cosmo doesn't begin anew by itself: it asks whether to go on from the newest copy.
 
 **Import** takes one of the daily copies or a file from **Export everything**, also from an older Cosmo. Everything in Cosmo gives way to it, so you can go back to any of those days, or move to
-another computer. What was there before is kept beside the daily copies, as `before-import-…`. The `.db` files are ordinary [SQLite](https://sqlite.org) databases that other programs
+another computer. What was there before is kept beside the daily copies, as `before-import-…`; the last five of these stay. The `.db` files are ordinary [SQLite](https://sqlite.org) databases that other programs
 can open, and an exported file is JSON.
 
 If something goes wrong, `cosmo.log` in the first folder says what.

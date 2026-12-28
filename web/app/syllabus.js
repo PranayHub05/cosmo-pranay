@@ -1,5 +1,5 @@
 // The syllabus: the subjects, a page for each with its topics, and one topic up close.
-import { dateOf, duration, html, number, percent, s, useData, useState, whenOf } from './lib.js'
+import { change, dateOf, duration, html, lastWords, number, percent, s, useData, useEffect, useRef, useState, whenOf } from './lib.js'
 import { Button, Dialog, Empty, Field, Icon, Skyline, Status, Switch, ask, attempt, known, show, toast, useForm } from './ui.js'
 import { Lines } from './charts.js'
 import { pagesOf } from './focus.js'
@@ -45,7 +45,7 @@ function editSubject(subject) {
     const Form = () => {
       const [v, set] = useForm({ name: subject?.name ?? '' })
       const save = async () => { if (await attempt(subject ? 'PATCH' : 'POST', subject ? `/subjects/${subject.id}` : '/subjects', v)) close() }
-      const away = async () => { if (await ask(`Delete ${subject.name}?`, { yes: 'Delete', danger: true, text: `Its ${subject.topics.length} topics and everything known about how well you remember them are deleted too. The hours you studied stay.` }) && await attempt('DELETE', `/subjects/${subject.id}`, null, 'Deleted.')) close() }
+      const away = async () => { if (await ask(`Delete ${subject.name}?`, { yes: 'Delete', danger: true, text: `Its ${topicsIn(subject.topics)} and everything known about how well you remember them are deleted too.${withNotes(subject.topics)} The hours you studied stay.` }) && await attempt('DELETE', `/subjects/${subject.id}`, null, 'Deleted.')) close() }
       return html`<${Dialog} title=${subject ? 'Change this subject' : 'Add a subject'} onClose=${close} onSubmit=${save} foot=${html`${subject && html`<${Button} kind="quiet first" icon="trash" onClick=${away}>Delete<//><${Button} kind="quiet" onClick=${async () => { if (await attempt('PATCH', `/subjects/${subject.id}`, { archived: !subject.archived })) close() }}>${subject.archived ? 'Bring back' : 'Put away'}<//>`}<button class="btn main">Save</button>`}>
         <${Field} label="Name"><input required autofocus maxlength="100" value=${v.name} onInput=${set('name')} /><//>${subject && !subject.archived && html`<p class="hint">Put a subject away and it no longer comes up for review. Nothing is lost.</p>`}<//>`
     }
@@ -82,8 +82,26 @@ const Curve = ({ topic, retention }) => {
     dots=${topic.history.filter(h => h.rating != null).map(h => [h.at, 1])} tip=${x => [[dateOf(new Date(x).toISOString().slice(0, 10)), x > at ? 'if you leave it' : '']]} xTicks=${[0, 1, 2, 3, 4].map(i => { const x = a + step * i; return [x, dateOf(new Date(x).toISOString().slice(0, 10))] })} />`
 }
 
-function Notes({ topic }) {
-  const [v, set] = useForm({ notes: topic.notes, link: topic.link, name: topic.name }), same = v.notes === topic.notes && v.link === topic.link && v.name === topic.name
+/** Written here, and gone for good with the topic. */
+const wrote = t => Boolean(t.notes || t.link)
+const withNotes = topics => { const n = topics.filter(wrote).length; return n ? ` So are the notes and links you wrote in ${n === topics.length ? (n === 1 ? 'it' : 'them') : `${n} of them`}.` : '' }
+
+/** Saved with the button, a moment after the last key, and when it is left or the window closes: what is typed here is never lost. `gone` says that the topic was deleted. */
+function Notes({ topic, gone, written }) {
+  const [v, set] = useForm({ notes: topic.notes, link: topic.link, name: topic.name }), differs = k => v[k].trim() !== topic[k], same = !['notes', 'link', 'name'].some(differs)
+  written.current = Boolean(v.notes.trim() || v.link.trim())
+  // The notes go by themselves: a link that isn't one yet must not hold them up.
+  const rest = useRef(); rest.current = () => (gone.current ? [] : ['notes', 'link', 'name'].filter(k => differs(k) && (k !== 'name' || v.name.trim())).map(k => ({ [k]: v[k] })))
+  useEffect(() => {
+    const leave = () => { for (const x of rest.current()) lastWords('PATCH', `/topics/${topic.id}`, x) }
+    addEventListener('pagehide', leave)
+    return () => { removeEventListener('pagehide', leave); for (const x of rest.current()) attempt('PATCH', `/topics/${topic.id}`, x) }
+  }, [])
+  useEffect(() => {
+    if (!differs('notes')) return
+    const wait = setTimeout(() => change('PATCH', `/topics/${topic.id}`, { notes: v.notes }).catch(() => {}), 1000) // if it fails now, it is saved on leaving
+    return () => clearTimeout(wait)
+  }, [v.notes])
   return html`<form class="stack" onSubmit=${e => { e.preventDefault(); attempt('PATCH', `/topics/${topic.id}`, v, 'Saved.') }}>
     <${Field} label="Name"><input maxlength="200" value=${v.name} placeholder=${topic.title} onInput=${set('name')} /><//>
     <${Field} label="Notes" hint="Formulas, traps, the one example that makes it click. Or link to them where you keep them."><textarea rows="5" maxlength="20000" value=${v.notes} onInput=${set('notes')}></textarea><//>
@@ -96,10 +114,10 @@ const Material = ({ list }) => html`<p class="small faint">${list.map((m, i) => 
 
 const DID = { study: 'Lecture', review: 'Notes', solve: 'PYQs' }
 function Topic({ id, close }) {
-  const { data: t, error } = useData(`/topics/${id}`), day = useData('/today').data
+  const gone = useRef(false), written = useRef(false), { data: t, error } = useData(`/topics/${id}`), day = useData('/today').data
   if (error || !t || !day) return html`<${Dialog} title="Topic" onClose=${close}>${error && html`<p>${error.message}</p>`}<//>`
   const { today, exam, settings } = day
-  const remove = async () => { if (await ask(`Delete “${t.title}”?`, { yes: 'Delete', danger: true, text: 'What is known about how well you remember it goes too. The hours you studied stay.' }) && await attempt('DELETE', `/topics/${id}`, null, 'Deleted.')) close() }
+  const remove = async () => { if (await ask(`Delete “${t.title}”?`, { yes: 'Delete', danger: true, text: `What is known about how well you remember it goes too.${written.current || wrote(t) ? ' So do the notes and the link you wrote in it.' : ''} The hours you studied stay.` })) { gone.current = true; if (await attempt('DELETE', `/topics/${id}`, null, 'Deleted.')) close(); else gone.current = false } }
   const part = (kind, name, value, lines, more) => html`<section><h3>${name}</h3><p class="much">${value}</p>${lines.filter(Boolean).map(x => html`<p class="small faint">${x}</p>`)}${more}<${Button} icon="plus" aria-label=${`Put ${PARTS[kind]} on today’s list`} onClick=${() => { close(); toToday(kind, t) }}>Today<//></section>`
   return html`<${Dialog} wide title=${t.title} onClose=${close} foot=${html`<${Button} kind="quiet first" icon="trash" onClick=${remove}>Delete<//>`}>
     <p class="faint">${[t.subject, t.section].filter(Boolean).join(', ')}</p>
@@ -110,7 +128,7 @@ function Topic({ id, close }) {
     </div>
     ${t.curve.length > 1 && html`<${Curve} topic=${t} retention=${settings.retention} />`}
     ${t.lapses >= 4 && html`<p class="notice">You have forgotten this ${t.lapses} times. Another review rarely helps then: study it afresh, from another source if you can.</p>`}
-    <${Notes} key=${t.id} topic=${t} />
+    <${Notes} key=${t.id} topic=${t} gone=${gone} written=${written} />
     <${Switch} value=${Boolean(t.paused)} onChange=${on => attempt('PATCH', `/topics/${id}`, { paused: on })}>Leave its notes out of review<//>
     ${t.history.length > 0 && html`<details><summary>Everything you did for it</summary><ul class="entries">${t.history.toReversed().map((h, i) => html`<li key=${i} class="entry"><span class="when">${dateOf(h.day, today)}</span><div>${h.kind === 'book' ? 'Book' : DID[sort(h)]}</div><span class="took">${h.rating ? `${h.rating}/10` : ''}</span></li>`)}</ul></details>`}<//>`
 }

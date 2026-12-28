@@ -41,7 +41,7 @@ test('everyone gets the same list, whatever is in their record', () => {
 test('a period and its steps', () => {
   const { pass, learn, look } = open(); pass(100); learn('Deadlock', 1)
   const steps = days => { const { steps } = look({ days }); return [steps.length, steps[0].from, steps[0].to, steps.at(-1).from, steps.at(-1).to] }
-  assert.deepEqual(steps(30), [30, '2027-02-10', '2027-02-10', '2027-03-11', '2027-03-11']); assert.deepEqual(steps(90), [13, '2026-12-11', '2026-12-17', '2027-03-05', '2027-03-11']); assert.equal(steps(365)[0], 52)
+  assert.deepEqual(steps(30), [30, '2027-02-10', '2027-02-10', '2027-03-11', '2027-03-11']); assert.deepEqual(steps(90), [13, '2026-12-12', '2026-12-17', '2027-03-05', '2027-03-11'], 'ninety days, the first week a day short'); assert.deepEqual(steps(365).slice(0, 3), [52, '2026-03-12', '2026-03-19'])
   assert.deepEqual(steps(0), [1, '2027-03-01', '2027-03-11', '2027-03-01', '2027-03-11']); pass(40); assert.deepEqual(look().steps.map(s => s.to), ['2027-03-31', '2027-04-20'], 'everything, from the month it began')
   assert.throws(() => look({ days: 31 }), /period/); assert.throws(() => look({ subject: 999 }), /subject/)
 })

@@ -26,15 +26,20 @@ export function follow(next, settings = prefs) {
   tick(); keepScreen()
 }
 
+/** A distraction that is being typed. If the block ends before it is noted, it goes along. */
+export const parked = { note: '' }
+
 /** `byItself`: nobody pressed anything. If another browser was quicker there is nothing to complain about, and if Cosmo is gone the top of the page says so. */
 export async function act(action, input = {}, byItself = false) {
   wake()
   busy = true
   try {
-    const out = await api('POST', '/timer', { action, id: state?.id, ...input })
+    const out = await api('POST', '/timer', { action, id: state?.id, ...(['finish', 'stop'].includes(action) && parked.note.trim() && { parked: parked.note }), ...input })
+    if (['finish', 'stop'].includes(action)) parked.note = ''
     if (out.state?.phase === 'focus' && state?.phase !== 'focus') begun = out.state.id
     follow(out.state); changed()
     if (out.short) toast('That was under a minute, so nothing was saved.')
+    if (out.saved?.most) toast(`One session can be ${duration(out.saved.most)} long at most, so that much of it was saved.`)
     return out
   } catch (e) { if (!byItself || (e.status && e.status !== 409)) failed(e); changed(); return null } finally { busy = false }
 }

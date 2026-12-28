@@ -26,9 +26,9 @@ export function spreadOf(list) {
 }
 
 /** The periods to choose from, by their days: in how many steps each is drawn, and of how many days. 0 is everything, a month at a time. */
-const PERIODS = { 30: [30, 1], 90: [13, 7], 365: [52, 7], 0: null }
+const PERIODS = { 30: [30, 1], 90: [13, 7], 365: [52, 7], 0: null } // the first step takes a day more or less, so that they come to the period
 function stepsOf(days, first, today) {
-  if (PERIODS[days]) { const [n, each] = PERIODS[days]; return Array.from({ length: n }, (_, i) => ({ from: addDays(today, 1 - each * (n - i)), to: addDays(today, -each * (n - i - 1)) })) }
+  if (PERIODS[days]) { const [n, each] = PERIODS[days]; return Array.from({ length: n }, (_, i) => ({ from: addDays(today, i ? 1 - each * (n - i) : 1 - days), to: addDays(today, -each * (n - i - 1)) })) }
   const out = []
   for (let from = `${first.slice(0, 7)}-01`; from <= today;) { const next = `${addDays(from, 32).slice(0, 7)}-01`, to = addDays(next, -1); out.push({ from, to: to < today ? to : today }); from = next }
   return out

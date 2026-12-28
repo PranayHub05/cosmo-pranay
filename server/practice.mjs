@@ -51,12 +51,15 @@ function bankOf(db) {
   }
 }
 
+/** "5,0" is five where people write it so, and "1,000" a thousand. */
+export const numberOf = said => { const s = said.trim(); return s ? Number(/^-?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(s) ? s.replaceAll(',', '') : s.replace(',', '.')) : NaN }
+
 /** Whether an answer is right. A written one has none to compare with: you say how it went. Several letters must all be there and no others. A number may lie anywhere in its range; a single one with decimals may be off by half a percent, as old keys give it rounded. */
 export function isRight({ type, answer }, said) {
   if (type === 'written') return said === 'Solved'
   if (type === 'number') {
-    const x = Number(said)
-    return Number.isFinite(x) && answer.split(';').some(r => { const [a, b] = r.split(':').map(Number), low = Math.min(a, b ?? a), high = Math.max(a, b ?? a), near = b === undefined && !Number.isInteger(a) ? Math.abs(a) * 0.005 : 1e-9 * Math.max(1, Math.abs(a)); return x >= low - near && x <= high + near })
+    const x = numberOf(said)
+    return Number.isFinite(x) && answer.split(';').some(r => { const [a, b] = r.split(':').map(Number), low = Math.min(a, b ?? a), high = Math.max(a, b ?? a), near = b !== undefined ? 1e-9 * Math.max(1, Math.abs(a)) : Number.isInteger(a) ? 0 : Math.abs(a) * 0.005; return x >= low - near && x <= high + near })
   }
   return said.split(';').sort().join(';').toLowerCase() === answer.toLowerCase()
 }
@@ -127,15 +130,17 @@ export function createPractice({ store, bank, timer = { current: () => null } })
   }
 
   /** A try: is it right, and the time it took as study. Tries that follow each other on a topic are one session. While the clock runs the time is the clock's, and only the result counts here. */
-  function attempt(id, { answer, seconds }) {
+  const attempt = (id, what) => store.together(() => tried(id, what)) // the time and the try, or neither
+  function tried(id, { answer, seconds }) {
     const asked = find(id), said = String(answer ?? '').trim(), took = Math.round(Number(seconds))
     need(said, 'Choose an answer first.'); need(asked.type !== 'written' || ['Solved', 'Failed'].includes(said), 'Mark it as solved or failed.')
     need(Number.isInteger(took) && took >= 0 && took < 86_400, 'That is not a time.')
     const correct = Number(isRight(asked, said)), now = store.now(), about = topics().find(t => t.bank === asked.topic)?.id ?? null, focus = Math.min(took, LONGEST, Math.round((now - counted(now)) / 1000))
-    const last = db.prepare('select a.topic_id, a.at, s.id, s.focus_s, s.amount, s.correct from attempts a join sessions s on s.id = a.session_id order by a.at desc, a.id desc limit 1').get()
-    const same = last && last.topic_id === about && now - focus * 1000 - last.at < SITTING && (last.focus_s > 0) === (focus > 0), todo = !same && store.todos().find(t => t.kind === 'solve' && t.topic_id === about)
+    const last = db.prepare('select a.topic_id, a.at, s.id, s.focus_s, s.amount, s.correct, exists(select 1 from tests where session_id = s.id) test from attempts a join sessions s on s.id = a.session_id order by a.at desc, a.id desc limit 1').get()
+    const same = last && !last.test && last.topic_id === about && now - focus * 1000 - last.at < SITTING && (last.focus_s > 0) === (focus > 0), todo = !same && store.todos().find(t => t.kind === 'solve' && t.topic_id === about)
     const session = store.saveSession(same ? { focus_s: last.focus_s + focus, amount: last.amount + 1, correct: (last.correct ?? 0) + correct, ended_at: now }
       : { topic_id: about, kind: 'questions', source: 'timer', started_at: now - focus * 1000, ended_at: now, focus_s: focus, amount: 1, correct, ...(todo && { todo_id: todo.id, goal_id: todo.goal_id }) }, same ? last.id : null).id
+    if (same) timer.longer?.(session, focus)
     db.prepare('insert into attempts(question, topic_id, session_id, at, day, seconds, answer, correct) values (?, ?, ?, ?, ?, ?, ?, ?)').run(id, about, session, now, store.today(), took, said, correct)
     return { correct: Boolean(correct), answer: asked.answer, solution: asked.solution, seconds: took }
   }
