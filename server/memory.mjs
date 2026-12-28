@@ -2,6 +2,7 @@
 // this file replays your ratings through it, and fits it to you.
 import { defineScheduler, dateChrono } from 'ts-fsrs'
 import { FSRS7Model, FSRS7_DEFAULT_WEIGHTS, checkFSRS7Parameters, clipFSRS7Parameters } from 'ts-fsrs/models/fsrs-7'
+import { setImmediate } from 'node:timers/promises'
 import { DAY_MS, addDays, daysBetween } from './days.mjs'
 
 export const AGAIN = 1, HARD = 2, GOOD = 3, EASY = 4
@@ -146,9 +147,11 @@ function logLoss(model, histories) {
 /** How far from average a person's memory usually is: the spread of ln(scale) expected before seeing any data. */
 const SCALE_SPREAD = 0.6
 
-function fitScale(histories) {
+/** With `pauses`, whatever else is asked of Cosmo meanwhile gets its turn. */
+async function fitScale(histories, pauses) {
   let best = { cost: Infinity, scale: 1 }
   for (let x = -50; x <= 50; x++) {
+    if (pauses) await setImmediate()
     const ln = x / 20
     const cost = logLoss(createModel({ scale: Math.exp(ln) }), histories).sum + ln * ln / (2 * SCALE_SPREAD ** 2)
     if (cost < best.cost) best = { cost, scale: Math.round(Math.exp(ln) * 1000) / 1000 }
@@ -194,7 +197,8 @@ export async function fit(histories, cuts = DEFAULT_CUTS) {
   const h = gradesOf(histories, cuts)
   const n = logLoss(createModel(), h).n
   if (!n) return { ...DEFAULT_FIT }
-  const { scale } = fitScale(h), found = n >= FULL_FIT_FROM ? await fitWeights(h, scale) : null, trust = n / (n + HALF_TRUST)
+  // A short fit is done before the next page asks for its days; a long one is waited for by nobody.
+  const long = n >= FULL_FIT_FROM, { scale } = await fitScale(h, long), found = long ? await fitWeights(h, scale) : null, trust = n / (n + HALF_TRUST)
   // Clipped, because the optimizer works in single precision: its 0.99 comes back just past the scheduler's limit.
   const weights = found && [...clipFSRS7Parameters(FSRS7_DEFAULT_WEIGHTS.map((w, i) => w + (found[i] - w) * trust))]
   const out = { ...DEFAULT_FIT, method: weights ? 'full' : 'scale', weights, scale, n }
