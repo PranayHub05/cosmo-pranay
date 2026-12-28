@@ -14,8 +14,13 @@ test('the app, the changelog and the website speak of the same version', () => {
 
 test('older versions still find the newer ones, and their data', () => {
   // Every Cosmo that is out there looks for updates in this place, and Windows takes a newer one for the same app only if all of this stays as it is.
-  const { name, build } = JSON.parse(file('package.json')); assert.deepEqual([name, build.appId, build.publish, build.nsis], ['cosmo', 'io.github.dan-gsh.cosmo', { provider: 'github', owner: 'dan-gsh', repo: 'cosmo' }, { artifactName: 'Cosmo-Setup.${ext}', oneClick: true, perMachine: false, deleteAppDataOnUninstall: false }])
+  const { name, build } = JSON.parse(file('package.json')); assert.deepEqual([name, build.appId, build.publish, build.nsis], ['cosmo', 'io.github.dan-gsh.cosmo', { provider: 'github', owner: 'dan-gsh', repo: 'cosmo' }, { artifactName: 'Cosmo-Setup.${ext}', oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true, installerLanguages: 'en_US', deleteAppDataOnUninstall: false }])
   assert.match(file('package.json'), /"productName": "Cosmo"/)
+})
+
+test('the installer links to terms that are on the website', () => {
+  const link = file('desktop/installer.nsh').match(/!define TERMS "(.+)"/)[1], { homepage } = JSON.parse(file('package.json'))
+  assert.equal(link, `${homepage}/terms`); assert.match(file('site/terms/index.html'), /<h1>Terms and conditions<\/h1>/)
 })
 
 test('a version gets its own part of the changelog and nothing else', () => {

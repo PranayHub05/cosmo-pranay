@@ -11,7 +11,7 @@ $menu = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Cosmo.lnk"
 $api = 'http://localhost:4747/api'
 
 function Check($what, $ok) { if (-not $ok) { throw "NOT SO: $what" }; Write-Host "ok: $what" }
-function Install($file = $setup) { $p = Start-Process $file '/S' -PassThru -Wait; Check 'the installer is done' ($p.ExitCode -eq 0 -and (Test-Path "$app\Cosmo.exe") -and (Test-Path $menu)) }
+function Install($file = $setup, $how = @('/S')) { $p = Start-Process $file $how -PassThru -Wait; Check 'the installer is done' ($p.ExitCode -eq 0 -and (Test-Path "$app\Cosmo.exe") -and (Test-Path $menu)) }
 function Open-Cosmo { Start-Process "$app\Cosmo.exe"; foreach ($i in 1..60) { try { return Invoke-RestMethod "$api/data" } catch { Start-Sleep 1 } }; throw 'Cosmo did not open.' }
 function Close-Cosmo { taskkill /IM Cosmo.exe | Out-Null; foreach ($i in 1..20) { if (-not (Get-Process Cosmo -ErrorAction SilentlyContinue)) { return }; Start-Sleep 1 }; throw 'Cosmo did not close.' }
 function Sessions { @((Invoke-RestMethod "$api/export").sessions).Count }
@@ -44,7 +44,8 @@ foreach ($old in @($released | Select-Object -First 1; $released | Select-Object
   Start-Over
   $file = Join-Path $env:RUNNER_TEMP "Cosmo-$old.exe"; Invoke-WebRequest "https://github.com/dan-gsh/cosmo/releases/download/v$old/Cosmo-Setup.exe" -OutFile $file
   Install $file; Check "$old is installed" ((Open-Cosmo).version -eq $old); Study; Close-Cosmo
-  Install; Check "$now goes over it" ((Open-Cosmo).version -eq $now)
+  Install $setup $(if ($old -eq $released[-1]) { '--updated', '/S' } else { '/S' }) # the latest as Cosmo itself does it, the first by hand
+  Check "$now goes over it" ((Open-Cosmo).version -eq $now)
   $export = Invoke-RestMethod "$api/export"
   Check "everything from $old is there" (@($export.sessions).Count -eq 2 -and @($export.session_topics | Where-Object rating -eq 7).Count -eq 1)
   if ($old -ne $now) { Check 'and Cosmo says that it is new' ((Invoke-RestMethod "$api/today").news.updated -eq $now) }

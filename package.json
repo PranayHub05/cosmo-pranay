@@ -61,8 +61,10 @@
     },
     "nsis": {
       "artifactName": "Cosmo-Setup.${ext}",
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerLanguages": "en_US",
       "deleteAppDataOnUninstall": false
     }
   },
