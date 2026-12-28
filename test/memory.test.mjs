@@ -81,6 +81,7 @@ test('with enough revisions the FSRS optimizer adds what one number cannot say',
   const f = await fit(student(4, 90, 5, 11))
   assert.ok(f.n >= 300)
   assert.equal(f.method, 'full')
+  assert.equal(f.scale, 0.819, 'pausing in between changes nothing')
   assert.ok(f.scale < 1, `forgetting faster shows in the scale: ${f.scale}`)
   assert.ok(f.loss.after < f.loss.before, `${f.loss.after} < ${f.loss.before}`)
   assert.equal(f.weights.length, 34)
@@ -91,6 +92,12 @@ test('the same revisions always give the same memory, and a few more hardly move
   const [one, two, less] = await Promise.all([fit(all), fit(all), fit(all.map((h, i) => (i < 5 ? h.slice(0, -1) : h)))])
   assert.deepEqual(one, two)
   assert.ok(Math.abs(Math.log(days(one) / days(less))) < 0.25, `${days(one)} and ${days(less)} days`)
+})
+
+test('a short fit is done before anything else gets its turn, a long one lets others through', async () => {
+  const over = async histories => { let done = false; const f = fit(histories).then(f => { done = true; return f }); await new Promise(next => setImmediate(next)); return [done, (await f).method] }
+  assert.deepEqual(await over(student(4, 8, 3, 5)), [true, 'scale'])
+  assert.deepEqual(await over(student(4, 90, 5, 11)), [false, 'full'])
 })
 
 test('nothing rated twice: nothing to learn yet', async () => {

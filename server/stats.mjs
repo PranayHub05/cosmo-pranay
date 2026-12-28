@@ -2,7 +2,7 @@
 // there were and between which values the real one lies. What to make of it is up to whoever reads it: nothing here judges or advises.
 import { DAY_MS, addDays, dayStart, daysBetween } from './days.mjs'
 import { need } from './errors.mjs'
-import { HARD } from './memory.mjs'
+import { HARD, gradeOf } from './memory.mjs'
 import { knownMarks } from './practice.mjs'
 import { CAUTION, ENOUGH, MINUTES, QUESTIONS, SAT_IN, cautiousSkill, paceOf, rankOf, scoreOf, weigh } from './score.mjs'
 
@@ -34,6 +34,17 @@ function stepsOf(days, first, today) {
   return out
 }
 
+/** What falls into each step, which follow each other without a gap. */
+function sorted(list, steps) {
+  const out = steps.map(() => [])
+  for (const x of list) {
+    let i = 0, end = steps.length
+    while (i < end) { const m = (i + end) >> 1; if (steps[m].to < x.day) i = m + 1; else end = m }
+    if (i < steps.length && x.day >= steps[i].from) out[i].push(x)
+  }
+  return out
+}
+
 /** The three kinds of hours. A book is learned from as a lecture is. */
 const KINDS = ['learn', 'review', 'practice'], kindOf = s => ({ review: 'review', questions: 'practice' })[s.kind] ?? 'learn'
 
@@ -48,7 +59,7 @@ const MINUTE_ENDS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, Infinity], RECALL_ENDS = 
 
 /** All there is about each topic, oldest first. Topics go by their name in the question bank, which stays when you rename one. */
 function recordOf(store, bank) {
-  const model = store.model(), { retention } = store.settings(), topics = store.topics().filter(t => !t.away)
+  const model = store.model(), { retention, cuts } = store.settings(), topics = store.topics().filter(t => !t.away)
   const record = new Map(topics.map(t => [t.bank ?? t.id, { subject: t.subject_id, recall: t.recall, lectures: [], notes: [], reviews: [], tries: [] }])), keys = new Map(topics.map(t => [t.id, t.bank ?? t.id]))
   const attempts = store.db.prepare('select question, session_id, at, day, seconds, correct from attempts order by at, id').all(), bySession = Map.groupBy(attempts, a => a.session_id), seen = new Set(), reviews = []
   for (const a of attempts) {
@@ -64,7 +75,7 @@ function recordOf(store, bank) {
     if (kind === 'learn') t.lectures.push({ at: s.at, hours: s.seconds / 3600 })
     if (s.fresh) t.notes.push(s.at)
     if (s.rating != null) {
-      const grade = store.gradeOf(s.rating), last = t.reviews.at(-1), gone = last ? (s.at - last.at) / DAY_MS : 0
+      const grade = gradeOf(s.rating, cuts), last = t.reviews.at(-1), gone = last ? (s.at - last.at) / DAY_MS : 0
       if (last && gone >= 0.5) reviews.push({ day: s.day, subject: t.subject, kept: grade > 1, late: gone > Math.max(last.wait * LATE, last.wait + LATE_DAYS), mature: last.wait >= MATURE })
       const state = model.next(last?.state ?? null, gone, grade)
       t.reviews.push({ at: s.at, state, wait: Math.max(1, Math.round(model.interval(state, retention))) })
@@ -92,7 +103,7 @@ export function stats(store, bank = null, { subject = null, days = 0 } = {}) {
   need(Object.hasOwn(PERIODS, days), 'That period is not possible.'); need(subject == null || subjects.some(s => s.id === subject), 'That subject no longer exists.', 404)
   const { record, reviews, model } = recordOf(store, bank), sessions = store.db.prepare('select day, kind, subject_id subject, focus_s from sessions order by day').all(), tries = [...record.values()].flatMap(t => t.tries.map(q => ({ ...q, subject: t.subject }))).filter(q => q.right != null)
   const steps = stepsOf(days, [sessions[0]?.day ?? today, ...tries.map(q => q.day), today].reduce((a, b) => (b < a ? b : a)), today), from = steps[0].from
-  const inside = x => x.day >= from && x.day <= today, chosen = x => subject == null || x.subject === subject, over = (list, f) => steps.map(s => f(list.filter(x => x.day >= s.from && x.day <= s.to)))
+  const inside = x => x.day >= from && x.day <= today, chosen = x => subject == null || x.subject === subject, over = (list, f) => sorted(list, steps).map(l => f(l))
   const right = l => shareOf(l.filter(q => q.right).length, l.length), kept = l => shareOf(l.filter(r => r.kept).length, l.length), hoursIn = l => sum(l, s => s.focus_s) / 3600, byKind = l => Object.fromEntries(KINDS.map(k => [k, hoursIn(l.filter(s => kindOf(s) === k))]))
   const group = (name, list, share, rows) => ({ name, rows: rows.map(([title, test]) => ({ name: title, ...share(list.filter(test)) })) }), bins = (ends, f) => ends.slice(0, -1).map((from, i) => ({ from, to: Number.isFinite(ends[i + 1]) ? Math.min(ends[i + 1], from < 1 ? 1 : Infinity) : null, ...f(x => x >= from && x < ends[i + 1]) }))
 
