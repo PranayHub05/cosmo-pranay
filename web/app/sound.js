@@ -40,12 +40,14 @@ function samples(a, name) {
   }
   return buffer
 }
-let playing = null
+let playing = null, made = null
+/** The noise of last time, if it is wanted again: making it takes a moment. */
+const recorded = (a, name) => (made?.name === name ? made : made = { name, buffer: samples(a, name) }).buffer
 export function noise(name, volume) {
   if (playing?.name === name) { if (playing.volume !== volume) { playing.volume = volume; playing.level.gain.setTargetAtTime(volume ** 2, ctx.currentTime, 0.1) } return }
   if (playing) { const { source, level } = playing; level.gain.setTargetAtTime(0, ctx.currentTime, 0.25); source.stop(ctx.currentTime + 1.5); playing = null }
   if (name === 'off') return
-  const a = wake(), level = new GainNode(a, { gain: 0 }), source = new AudioBufferSourceNode(a, { buffer: samples(a, name), loop: true, loopEnd: SECONDS - 0.5 })
+  const a = wake(), level = new GainNode(a, { gain: 0 }), source = new AudioBufferSourceNode(a, { buffer: recorded(a, name), loop: true, loopEnd: SECONDS - 0.5 })
   source.connect(level).connect(a.destination)
   source.start(); level.gain.setTargetAtTime(volume ** 2, a.currentTime, 0.6)
   playing = { name, volume, level, source }

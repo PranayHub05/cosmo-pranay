@@ -9,12 +9,16 @@ export const inApp = navigator.userAgent.includes(' Electron/')
 
 // ---- the server
 
+/** Counts up when something begins to be changed, and when it has been. */
+let writes = 0
+
 /** `body` is an object, or one of the daily copies as a file. */
 export async function api(method, path, body) {
   let r
+  if (method !== 'GET') writes++
   try {
     r = await fetch('/api' + path, method === 'GET' || method === 'DELETE' ? { method } : body instanceof Blob ? { method, headers: { 'content-type': 'application/vnd.sqlite3' }, body } : { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) })
-  } catch { throw new Error(inApp ? 'One moment, Cosmo is starting again.' : 'Cosmo isn’t running any more. Start it again and this page goes on.') }
+  } catch { throw new Error(inApp ? 'One moment, Cosmo is starting again.' : 'Cosmo isn’t running any more. Start it again and this page goes on.') } finally { if (method !== 'GET') writes++ }
   const out = await r.json().catch(() => ({}))
   if (!r.ok) throw Object.assign(new Error(out.error ?? 'Something went wrong.'), { status: r.status })
   return out
@@ -26,9 +30,10 @@ let retry = 0
 
 function load(path) {
   const e = live.get(path), turn = e.turn = (e.turn ?? 0) + 1
+  e.asked = writes
   return api('GET', path).then(data => ({ data, error: null }), error => ({ error })).then(news => {
     if (e.turn !== turn) return // a later answer is on its way
-    Object.assign(e, news); e.at = Date.now()
+    Object.assign(e, news); e.at = Date.now(); e.asked = null
     for (const draw of e.users) draw(n => n + 1)
     if (news.error && !news.error.status) retry ||= setTimeout(() => { retry = 0; refresh() }, 5000) // Cosmo was closed: look out for it
   })
@@ -41,7 +46,7 @@ export function useData(path) {
     if (!path) return
     const e = live.get(path) ?? live.set(path, { users: new Set() }).get(path)
     e.users.add(draw)
-    load(path)
+    if (e.asked !== writes) load(path) // else the answer on its way will do: nothing was changed since it was asked for
     return () => e.users.delete(draw)
   }, [path])
   const e = path && live.get(path)
@@ -85,6 +90,12 @@ export function shared(value) {
     get: () => value,
     set(next) { value = typeof next === 'function' ? next(value) : next; for (const draw of users) draw(n => n + 1) },
     use() { const [, draw] = useState(0); useEffect(() => { users.add(draw); return () => users.delete(draw) }, []); return value },
+    /** Only a part of it: the component is drawn again when that changes, and not with the rest. */
+    part(of) {
+      const [, draw] = useState(0), shown = useRef(); shown.current = of(value)
+      useEffect(() => { const look = () => { if (of(value) !== shown.current) draw(n => n + 1) }; users.add(look); return () => users.delete(look) }, [])
+      return shown.current
+    },
   }
 }
 

@@ -70,24 +70,24 @@ function List({ topic, subject }) {
 
 /** Seconds spent looking at it. A hidden page and a sleeping computer don't count. */
 function useSeconds(running) {
-  const [ms, set] = useState(0), total = useRef(0)
+  const [seconds, set] = useState(0), total = useRef(0)
   useEffect(() => {
     if (!running) return
     let last = performance.now()
-    const tick = setInterval(() => { const now = performance.now(); if (!document.hidden) { total.current += Math.min(now - last, 2000); set(total.current) } last = now }, 250)
+    const tick = setInterval(() => { const now = performance.now(); if (!document.hidden) { total.current += Math.min(now - last, 2000); set(Math.round(total.current / 1000)) } last = now }, 250)
     return () => clearInterval(tick)
   }, [running])
-  return ms
+  return seconds
 }
 
 /** `last` is what the button after the last question says. */
 function Question({ q, onNext, onBack, onList, last = 'Back to the list' }) {
-  const [said, say] = useState(''), [result, setResult] = useState(null), [busy, setBusy] = useState(false), ms = useSeconds(!result), { type } = q, written = type === 'written'
+  const [said, say] = useState(''), [result, setResult] = useState(null), [busy, setBusy] = useState(false), seconds = useSeconds(!result), { type } = q, written = type === 'written'
   const ready = said.trim() !== '' && (type !== 'number' || Number.isFinite(Number(said)))
   const choose = l => { if (!result) say(choosing(q, said, l)) }
   async function check() {
     if (!ready || busy || result) return
-    setBusy(true); const out = await attempt('POST', `/practice/questions/${q.id}`, { answer: said.trim(), seconds: Math.round(ms / 1000) }); setBusy(false)
+    setBusy(true); const out = await attempt('POST', `/practice/questions/${q.id}`, { answer: said.trim(), seconds }); setBusy(false)
     if (out) setResult(out)
   }
   const keys = useRef(), on = onNext ?? onList
@@ -108,7 +108,7 @@ function Question({ q, onNext, onBack, onList, last = 'Back to the list' }) {
   const how = link => html`<a href=${link} target="_blank" rel="noreferrer" onClick=${e => e.currentTarget.blur()}>How it is solved</a>`
   return html`<article class="question">
     <div class="question-head"><p><b>${nameOf(q)}</b><span class="faint">${kindOf(q)}</span></p><span class=${`level l${q.level}`}>${LEVEL[q.level]}</span>
-      <span class="stopwatch" role="timer" aria-label="Time on this question">${clock(ms)}</span></div>
+      <span class="stopwatch" role="timer" aria-label="Time on this question">${clock(seconds * 1000)}</span></div>
     <${Body} q=${q} said=${said} say=${type === 'number' ? say : choose} rights=${rights} enter=${() => (result ? on() : check())} field=${field} />
     <div class="question-foot">
       ${result ? html`<p class=${result.correct ? 'right' : 'wrong'} role="status"><${Icon} name=${result.correct ? 'check' : 'close'} /><span><b>${written ? said : result.correct ? 'Right' : 'Not right'}</b>${result.correct ? `, in ${clock(result.seconds * 1000)}.` : written ? '.' : `. The answer is ${reveal(type, result.answer)}.`}</span></p>${how(result.solution)}`
