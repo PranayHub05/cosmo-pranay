@@ -86,15 +86,19 @@ public static class Message {
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-  /// The buttons of the message boxes of these programs. The one called `press` is pressed.
-  public static List<string> Buttons(int[] ids, string press) {
+  /// The buttons of the message boxes of these programs. The one called `press` is pressed, or clicked as the mouse does it: the installer's pages want that.
+  public static List<string> Buttons(int[] ids, string press, bool mouse) {
     var o = new List<string>();
     EnumWindows((w, a) => { uint p; GetWindowThreadProcessId(w, out p); var c = new StringBuilder(100); GetClassName(w, c, 100); if (c.ToString() != "#32770" || Array.IndexOf(ids, (int)p) < 0) return true;
-      EnumChildWindows(w, (h, b) => { var k = new StringBuilder(100); GetClassName(h, k, 100); var t = new StringBuilder(200); GetWindowText(h, t, 200); if (k.ToString() == "Button" && t.Length > 0) { o.Add(t.ToString()); if (t.ToString().Replace("&", "") == press) PostMessage(h, 0xF5, IntPtr.Zero, IntPtr.Zero); } return true; }, IntPtr.Zero); return true; }, IntPtr.Zero);
+      EnumChildWindows(w, (h, b) => { var k = new StringBuilder(100); GetClassName(h, k, 100); var t = new StringBuilder(200); GetWindowText(h, t, 200); if (k.ToString() == "Button" && t.Length > 0 && IsWindowEnabled(h) && IsWindowVisible(h)) { t.Replace("&", ""); o.Add(t.ToString()); if (t.ToString() == press) { if (mouse) { PostMessage(h, 0x201, (IntPtr)1, (IntPtr)0x50005); PostMessage(h, 0x202, IntPtr.Zero, (IntPtr)0x50005); } else PostMessage(h, 0xF5, IntPtr.Zero, IntPtr.Zero); } } return true; }, IntPtr.Zero); return true; }, IntPtr.Zero);
     return o; } }
 '@
-function Press($button) { foreach ($i in 1..120) { if ([Message]::Buttons([int[]]@(Get-Process Cosmo -ErrorAction SilentlyContinue | ForEach-Object Id), $button) -contains $button) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
+function Buttons($press = '', $of = 'Cosmo') { [Message]::Buttons([int[]]@(Get-Process $of -ErrorAction SilentlyContinue | ForEach-Object Id), $press, $of -ne 'Cosmo') }
+function Press($button, $of = 'Cosmo') { foreach ($i in 1..120) { if ((Buttons $button $of) -contains $button) { return $true }; Start-Sleep -Milliseconds 500 }; $false }
+function Click($button) { if (-not (Press $button 'Cosmo-Setup')) { throw "NOT SO: the installer has a button '$button', only: $((Buttons '' 'Cosmo-Setup') -join ' | ')" }; Start-Sleep 1 }
 function Mark($steps) { node -e "const d = new (require('node:sqlite').DatabaseSync)(process.argv[1]); console.log(d.prepare('pragma user_version').get().user_version); if (process.argv[2]) d.exec('pragma user_version = ' + Number(process.argv[2])); d.close()" "$data\cosmo.db" $steps }
 
 Start-Over; Install; Open-Cosmo | Out-Null; Study; Close-Cosmo
@@ -107,4 +111,19 @@ Mark $steps | Out-Null
 Check 'it is 99.0.0 now' ((Open-Cosmo).version -eq '99.0.0')
 Check 'with everything in it' ((Sessions) -eq 2)
 Stop-Process $server; Close-Cosmo; Remove-Cosmo
+
+# ---- somebody who installs it by hand, page by page, and wants no shortcut on the desktop
+$desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Cosmo.lnk'
+Start-Over; Remove-Item $desktop -Force -ErrorAction SilentlyContinue; Start-Process $setup
+foreach ($i in 1..60) { if ((Buttons '' 'Cosmo-Setup') -contains 'I accept the terms and conditions') { break }; Start-Sleep 1 }
+Check 'without the terms accepted it does not go on' (-not ((Buttons '' 'Cosmo-Setup') -contains 'Next >'))
+Click 'I accept the terms and conditions'; Click 'Next >'
+Check 'it asks for the folder' ((Buttons '' 'Cosmo-Setup') -contains 'Browse...')
+Click 'Next >'; Click 'Create a desktop shortcut'; Click 'Install'; Click 'Finish'
+Check 'it is installed, and Cosmo opens' ((Open-Cosmo).version -eq $now)
+Check 'in the start menu and not on the desktop' ((Test-Path $menu) -and -not (Test-Path $desktop))
+Study; Close-Cosmo; Install $setup '--updated', '/S'
+Check 'an update asks nothing, and brings no shortcut back' ((Test-Path $menu) -and -not (Test-Path $desktop))
+Check 'with everything in it' ((Open-Cosmo) -and (Sessions) -eq 2)
+Close-Cosmo; Remove-Cosmo
 exit 0 # whatever went wrong has thrown; taskkill also grumbles when all is well
