@@ -20,7 +20,7 @@ function keepLog(data) {
 const ask = what => new Promise(done => { waiting.set(++asked, done); window.postMessage({ ...what, n: asked }) })
 const desk = {
   open: path => window.postMessage({ open: path }), link: url => window.postMessage({ link: url }), theme: theme => window.postMessage({ theme }), front: () => window.postMessage({ front: true }),
-  updates: on => window.postMessage({ updates: on }), restart: () => window.postMessage({ restart: true }),
+  updates: on => window.postMessage({ updates: on }), look: () => window.postMessage({ look: true }), restart: () => window.postMessage({ restart: true }),
   choose: from => ask({ choose: from }), pick: () => ask({ pick: true }),
 }
 

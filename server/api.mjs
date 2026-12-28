@@ -102,6 +102,8 @@ export function routes({ store, forest, weather, timer, practice = null, mixed =
   /** What Export made, or one of the daily copies. */
   on('POST', '/import', async ({ body }) => { const data = Buffer.isBuffer(body) ? readCopy(body) : body; copies?.before(); await store.importAll(data); desk?.theme(store.settings().theme); desk?.updates(store.settings().updates) })
   on('POST', '/update', () => atDesk().restart())
+  /** Somebody wants to know now. The app fetches what is new right away, if it may. */
+  on('POST', '/update/check', async () => { need(version, 'Only Cosmo itself can do that.', 409); const found = await version.check(fetch), coming = Boolean(desk && found.latest && !found.ready && store.settings().updates); if (coming) desk.look(); return { ...found, coming } })
   on('POST', '/update/seen', () => version?.seen())
   on('GET', '/data', () => ({ version: about.version, app: Boolean(desk), ...copies?.state() }))
   on('POST', '/data/open', ({ body }) => atDesk().open(body.what === 'copies' ? copies.folder() : copies.file))

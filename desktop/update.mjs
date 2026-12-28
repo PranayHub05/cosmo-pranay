@@ -24,6 +24,8 @@ export function createUpdates({ tell, log }) {
       if (on !== wanted) { wanted = on; clocks.forEach(clearInterval); clocks = on ? [setTimeout(look, FIRST), setInterval(look, EVERY)] : [] }
       if (ready) tell(on ? ready : null) // also to a program that had to be started again
     },
+    /** Looks now instead of at the next turn. */
+    look() { if (wanted) look() },
     /** Installs what is ready, and opens Cosmo again afterwards if asked to. False if there is nothing to install. */
     install(again) {
       if (!wanted || !ready) return false

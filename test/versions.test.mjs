@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { openDb } from '../server/db.mjs'
+import { routes } from '../server/api.mjs'
 import { createStore } from '../server/store.mjs'
 import { createVersion, isNewer } from '../server/version.mjs'
 
@@ -20,4 +21,16 @@ test('whoever comes from 1.0.0, which kept no version, hears of it too', () => {
 
 test('a version that is ready comes before everything else, until it isn’t wanted any more', () => {
   const v = createVersion(createStore(openDb(':memory:')), { version: '1.1.0', first: false }); v.ready('1.2.0'); assert.deepEqual(v.news(), { ready: '1.2.0' }); v.ready(null); assert.deepEqual(v.news(), { updated: '1.1.0' })
+})
+
+test('asked for a newer version, Cosmo says which one there is, and fetches it only if it may', async () => {
+  const store = createStore(openDb(':memory:')), version = createVersion(store, { version: '1.1.0', first: true }), looked = []
+  const ask = (answer, desk = null) => routes({ store, version, desk, fetch: async () => answer() }).find(r => r.method === 'POST' && r.path.test('/api/update/check')).work({ body: {} })
+  const says = v => () => new Response(`version: ${v}\nfiles:\n  - url: Cosmo-Setup.exe\n`), desk = { look() { looked.push(1) } }, none = { latest: null, ready: false, coming: false }
+  assert.deepEqual([await ask(says('1.1.0'), desk), await ask(says('1.0.0'), desk), looked.length], [none, none, 0], 'nothing newer')
+  assert.deepEqual([await ask(says('1.2.0'), desk), looked.length], [{ latest: '1.2.0', ready: false, coming: true }, 1])
+  assert.deepEqual(await ask(says('1.2.0')), { latest: '1.2.0', ready: false, coming: false }, 'only the app fetches')
+  version.ready('1.2.0'); assert.deepEqual([await ask(says('1.2.0'), desk), looked.length], [{ latest: '1.2.0', ready: true, coming: false }, 1], 'it is here already')
+  version.ready(null); store.saveSettings({ updates: false }); assert.deepEqual([await ask(says('1.2.0'), desk), looked.length], [{ latest: '1.2.0', ready: false, coming: false }, 1], 'switched off')
+  for (const bad of [() => { throw new Error('no network') }, () => ({ ok: true, text: async () => { throw new Error('cut off') } }), () => new Response('Not found', { status: 404 }), () => new Response('<html>')]) await assert.rejects(ask(bad), { status: 502 })
 })

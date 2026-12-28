@@ -7,6 +7,14 @@ second number, corrections the third.
 
 ## [Unreleased]
 
+### Added
+
+- **Check for updates:** a button at the bottom of Settings looks for a newer version right away.
+
+### Changed
+
+- **Settings:** the version, the owner and the licence have a section of their own, About Cosmo, instead of the small print.
+
 ## [1.1.0] - 2026-12-28
 
 ### Added

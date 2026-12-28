@@ -7,7 +7,7 @@ How to install it, what every screen does, where your data is, and how to work o
 Cosmo is an app for Windows 10 and 11. **[Download it](https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo-Setup.exe)** and double-click it: it needs no administrator,
 opens Cosmo, and puts it in the start menu. Windows doesn't know Cosmo yet and will warn you: choose **More info**, then **Run anyway**.
 From version 1.1 on Cosmo updates itself: it fetches a newer version in the background, says so on Today, and installs it when you close it, but never while a block or a test
-is running. Settings has a switch for that.
+is running. Settings has a switch for that, and at the bottom a button that looks for a newer version right away.
 A newer installer goes over the old one just as well, however many versions lie between. Your data stays, also when you uninstall Cosmo.
 
 **To propose a change:** press **Fork** on GitHub to get your own copy, let your Claude make the change there, and open a pull request. It reads [AGENTS.md](AGENTS.md)
