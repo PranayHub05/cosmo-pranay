@@ -7,6 +7,8 @@ second number, corrections the third.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-28
+
 ### Added
 
 - **Check for updates:** a button at the bottom of Settings looks for a newer version right away.
@@ -58,6 +60,7 @@ The first version.
 - **The forest:** a tree for every day you study, animals for your streaks, and a calendar of the year.
 - **Your data:** plain files on your computer, with a copy for each of the last 14 days.
 
-[Unreleased]: https://github.com/dan-gsh/cosmo/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/dan-gsh/cosmo/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/dan-gsh/cosmo/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/dan-gsh/cosmo/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/dan-gsh/cosmo/releases/tag/v1.0.0
