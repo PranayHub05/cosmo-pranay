@@ -5,10 +5,21 @@ export const DAY_MS = 86_400_000
 
 const pad = n => String(n).padStart(2, '0')
 
-/** Day number (days since 1970-01-01) of an ISO date. */
-export const dayNumber = iso => Math.round(Date.parse(iso + 'T00:00:00Z') / DAY_MS)
+/** What `f` says of a day never changes, and the same few days are asked for thousands of times: so it is worked out once. */
+const KEPT = 20_000
+function once(f) {
+  const known = new Map()
+  return day => {
+    let out = known.get(day)
+    if (out === undefined) { out = f(day); if (known.size >= KEPT) known.clear(); known.set(day, out) }
+    return out
+  }
+}
 
-export const isoOf = number => new Date(number * DAY_MS).toISOString().slice(0, 10)
+/** Day number (days since 1970-01-01) of an ISO date. */
+export const dayNumber = once(iso => Math.round(Date.parse(iso + 'T00:00:00Z') / DAY_MS))
+
+export const isoOf = once(number => new Date(number * DAY_MS).toISOString().slice(0, 10))
 
 export const addDays = (iso, n) => isoOf(dayNumber(iso) + n)
 
@@ -29,8 +40,8 @@ export function dayStart(iso, rollover = 4) {
   return new Date(y, m - 1, d, rollover).getTime()
 }
 
-/** 0 = Sunday … 6 = Saturday. */
-export const weekday = iso => new Date(iso + 'T00:00:00Z').getUTCDay()
+/** 0 = Sunday … 6 = Saturday. Day 0 was a Thursday. */
+export const weekday = iso => ((dayNumber(iso) + 4) % 7 + 7) % 7
 
 export function isDay(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)

@@ -40,13 +40,13 @@ export function createTimer(store) {
   function what(input, old) {
     if (input.todo_id != null) {
       const { id, kind, goal_id, topic_id } = store.todo(input.todo_id)
-      if (topic_id == null && input.topic_id != null) store.topic(input.topic_id)
+      if (topic_id == null && input.topic_id != null) store.topicExists(input.topic_id)
       return { todo_id: id, kind, goal_id, topic_id: topic_id ?? input.topic_id ?? null, note: '' }
     }
     const { todo_id = null, kind = 'study', goal_id = null, topic_id = null } = old ?? {}, now = { todo_id, kind, goal_id, topic_id }
     for (const k of ['kind', 'goal_id', 'topic_id']) if (input[k] !== undefined) now[k] = input[k]
-    if (now.goal_id != null) store.goal(now.goal_id) // it may have been deleted
-    if (now.topic_id != null) store.topic(now.topic_id)
+    if (now.goal_id != null) store.goalExists(now.goal_id) // it may have been deleted
+    if (now.topic_id != null) store.topicExists(now.topic_id)
     return { ...now, note: input.note ?? '' }
   }
 

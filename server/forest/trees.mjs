@@ -77,13 +77,15 @@ export const hours = seconds => Math.max(0.1, round(seconds / 3600, 1))
 export function growTrees({ today, days, topics, rule, planted }) {
   const studied = [...days.keys()].sort((a, b) => a - b)
   const trees = [], usual = [], first = new Map()
+  let since = studied.length // how many days were studied after a tree's; the oldest tree comes first, so it only falls
   for (const d of [...planted.days.keys()].sort((a, b) => b - a)) {
     const from = planted.days.get(d), span = []
     for (let x = d; x <= from; x++) if (days.has(x)) span.push(days.get(x))
     if (!span.length) continue
     const held = [...new Set(span.flatMap(x => [...x.topics]))].map(id => topics.get(id)).filter(Boolean)
-    const strengths = held.map(t => t.strength), since = studied.findIndex(x => x >= d)
-    const grown = Math.max(since < 0 ? studied.length : since, held.length ? Math.min(d, median(strengths)) : 0)
+    const strengths = held.map(t => t.strength)
+    while (since && studied[since - 1] >= d) since--
+    const grown = Math.max(since, held.length ? Math.min(d, median(strengths)) : 0)
     const slipping = held.filter(t => t.slipping).length, stage = stageOf(grown, d)
     const amount = span.reduce((n, x) => n + measure(rule.unit, x), 0), date = addDays(today, -d), seed = seedOf(dayNumber(date))
     trees.push({

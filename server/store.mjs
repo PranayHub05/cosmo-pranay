@@ -165,16 +165,16 @@ export function createStore(db, { clock = Date.now } = {}) {
   }
 
   /** Where the memory of each of these topics is going. */
-  function outlooks(ids) { const all = events(), model = createModel(params()), opts = options(); return new Map(ids.map(id => [id, outlook(model, all.get(id), opts)])) }
+  function outlooks(ids, all = events()) { const model = createModel(params()), opts = options(); return new Map(ids.map(id => [id, outlook(model, all.get(id), opts)])) }
 
   let fitting = null
   /** Learns your memory again, in the background, once there is enough new to learn from. */
   function refit(force = false) {
-    const have = [...events().values()].reduce((n, e) => n + Math.max(0, recalls(e).length - 1), 0)
+    const all = [...events().values()], have = all.reduce((n, e) => n + Math.max(0, recalls(e).length - 1), 0)
     const { seen = 0 } = params()
     if (fitting || (!force && Math.abs(have - seen) < Math.max(3, seen / 10))) return fitting
     const cuts = settings().cuts
-    fitting = fit([...events().values()].map(recalls), cuts)
+    fitting = fit(all.map(recalls), cuts)
       .then(f => write('fit', { ...f, seen: have, at: now() }))
       .catch(e => console.error('Could not fit your memory curve:', e))
       .finally(() => { fitting = null })
@@ -184,6 +184,7 @@ export function createStore(db, { clock = Date.now } = {}) {
   // ---- subjects and topics
 
   const subjectExists = id => need(id != null && q('select 1 from subjects where id = ?').get(id), 'That subject no longer exists.', 404)
+  const topicExists = id => need(Number.isInteger(id) && q('select 1 from topics where id = ?').get(id), 'That topic no longer exists.', 404)
   const last = (table, where = '1') => q(`select coalesce(max(position), -1) + 1 n from ${table} where ${where}`).get().n
 
   function addSubject({ name, short }) {
@@ -228,10 +229,10 @@ export function createStore(db, { clock = Date.now } = {}) {
   const withItems = g => ({ ...g, items: itemsOf(g.id) })
 
   /** How you usually do with this kind of goal, judged by the others of its kind. */
-  const past = (kind, except, speed) => history(kind, q('select * from goals where kind = ? and id is not ?').all(kind, except ?? null), sessionsOf, today(), speed)
+  const past = (kind, except, speed, of = sessionsOf) => history(kind, q('select * from goals where kind = ? and id is not ?').all(kind, except ?? null), of, today(), speed)
 
   const planning = () => ({ today: today(), studyDays: settings().studyDays })
-  const planned = g => { const { pace, perDay } = past(g.kind, g.id, g.speed); return { ...g, plan: planGoal(g, sessionsOf(g.id), { ...planning(), usual: pace, usualDaily: perDay }) } }
+  const planned = (g, of = sessionsOf) => { const { pace, perDay } = past(g.kind, g.id, g.speed, of); return { ...g, plan: planGoal(g, of(g.id), { ...planning(), usual: pace, usualDaily: perDay }) } }
 
   /** The chapter a book goes on in. */
   const chapterOf = g => (g.kind === 'book' && g.items.find(i => i.page_from <= g.plan.nextAt && i.page_to >= g.plan.nextAt)) || null
@@ -242,7 +243,8 @@ export function createStore(db, { clock = Date.now } = {}) {
 
   function goals(status) {
     const rows = status ? q('select * from goals where status = ? order by position, id').all(status) : q("select * from goals order by status = 'archived', status = 'done', position, id").all()
-    return rows.map(g => { const p = planned(withItems(g)), { items, ...rest } = p; return { ...rest, count: items.length, next: chapterOf(p)?.title ?? null, last_topic: lastTopic(g.id) } })
+    const got = new Map(), of = id => { if (!got.has(id)) got.set(id, sessionsOf(id)); return got.get(id) } // each is judged by the others, too
+    return rows.map(g => { const p = planned(withItems(g), of), { items, ...rest } = p; return { ...rest, count: items.length, next: chapterOf(p)?.title ?? null, last_topic: lastTopic(g.id) } })
   }
 
   /** The videos of a playlist that can be played here, with what was watched of each and where to go on. Null for what isn't one, or was typed in by hand. */
@@ -352,7 +354,7 @@ export function createStore(db, { clock = Date.now } = {}) {
   const SESSIONS = `select s.*, g.title goal_title, g.kind goal_kind, sub.name subject from sessions s left join goals g on g.id = s.goal_id left join subjects sub on sub.id = s.subject_id`
   function sessionRows(where, ...args) {
     const rows = q(`${SESSIONS} where ${where} order by s.started_at desc, s.id desc`).all(...args)
-    const topics = Map.groupBy(q(`select st.session_id, st.rating, st.fresh, t.id, t.name title, t.subject_id from session_topics st join topics t on t.id = st.topic_id`).all(), t => t.session_id)
+    const topics = Map.groupBy(q(`select st.session_id, st.rating, st.fresh, t.id, t.name title, t.subject_id from session_topics st join topics t on t.id = st.topic_id where st.session_id in (select s.id from sessions s where ${where}) order by st.topic_id`).all(...args), t => t.session_id)
     return rows.map(s => ({ ...s, topics: (topics.get(s.id) ?? []).map(({ session_id, ...t }) => ({ ...t, fresh: Boolean(t.fresh) })) }))
   }
   const sessions = ({ from, to }) => sessionRows('s.day between ? and ?', day('first day')(from), day('last day')(to))
@@ -539,7 +541,7 @@ export function createStore(db, { clock = Date.now } = {}) {
 
   return {
     db, read, write, now, today, dayOf: t => dayOf(t, settings().rollover), together: tx, settings, saveSettings,
-    subjects, topics, topic, outlooks, room, addSubject, editSubject, removeSubject, addTopic, editTopic, removeTopic, todos, todo, addTodo, orderTodos, removeTodo,
+    subjects, events, topics, topic, topicExists, goalExists: goalRow, outlooks, room, addSubject, editSubject, removeSubject, addTopic, editTopic, removeTopic, todos, todo, addTodo, orderTodos, removeTodo,
     goals, goal, videos, addGoal, editGoal, orderGoals, removeGoal, addVideos, estimateGoal, lastTopic, lastSolved,
     sessions, log, session, saveSession, removeSession, takeIn, marks, mark, unmark, exportAll, importAll, rows,
     memory: () => ({ ...params(), curves: curves(params()) }), model: () => createModel(params()), refit, settled: () => fitting ?? Promise.resolve(), gradeOf: r => gradeOf(r, settings().cuts),
