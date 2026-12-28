@@ -18,8 +18,8 @@ async function stopFocus() {
 export const pagesOf = m => `${m.title}, page${m.pages.length > 1 || m.pages[0][1] > m.pages[0][0] ? 's' : ''} ${m.pages.map(([a, b]) => (b > a ? `${a}–${b}` : a)).join(', ')}`
 
 /** Where it comes from, with a way straight to it; for notes, the pages to explain to yourself. */
-function Source({ part, goal, topic, here }) {
-  const notes = topic?.link && html` · <a href=${topic.link} target="_blank" rel="noreferrer">Your notes</a>`, solve = part === 'solve' && html` · <a href=${topic?.questions ? `#/practice/${topic.subject_id}/${topic.id}` : '#/practice'}>Go to the questions</a>`
+function Source({ part, goal, topic, here, again }) {
+  const notes = topic?.link && html` · <a href=${topic.link} target="_blank" rel="noreferrer">Your notes</a>`, solve = part === 'solve' && html` · <a href=${topic?.questions ? `#/practice/${topic.subject_id}/${topic.id}` : !topic && again ? '#/practice/again' : '#/practice'}>Go to the questions</a>`
   if (part === 'review') { const read = (topic?.material ?? []).filter(m => m.pages.length).map(pagesOf); return html`<p class="faint">Notes${read.length ? ` and ${read.join('; ')}` : ''}${notes}</p>` }
   if (!goal) return html`<p class="faint">${part === 'solve' ? 'PYQs' : 'Lecture'}${solve}${notes}</p>`
   const { kind, plan } = goal, far = kind === 'book' ? plan.nextAt && `from page ${plan.nextAt}` : kind === 'questions' ? `${number(plan.remaining)} left` : `${duration(plan.done)} of ${duration(goal.total)}`
@@ -61,7 +61,7 @@ function Away({ state }) {
 
 const NOISES = [['off', 'No noise'], ['brown', 'Brown noise'], ['pink', 'Pink noise'], ['white', 'White noise']]
 
-function Running({ settings, state, left, elapsed }) {
+function Running({ settings, state, left, elapsed, again }) {
   const [asking, setAsking] = useState(false), part = sort(state), goal = useData(state.goal_id ? `/goals/${state.goal_id}` : null).data, topic = useData(state.topic_id ? `/topics/${state.topic_id}` : null).data
   const paused = Boolean(state.pausedAt), over = left < 0
   const quiet = settings.noise === 'off', video = Boolean(state.video)
@@ -72,7 +72,7 @@ function Running({ settings, state, left, elapsed }) {
   }, [])
   return html`<div class=${classes('stack running-card', video && 'with-video')}>
     <div class="about">${part === 'review' ? html`<h1>${topic?.title ?? ' '}</h1>` : html`<${TopicButton} class="title" value=${state.topic_id} goal=${goal ?? (part === 'solve' ? { kind: 'questions' } : null)} none=${part === 'solve' ? 'Mixed questions' : 'Which topic?'} onChange=${id => act('set', { topic_id: id })} />`}
-      <${Source} part=${part} goal=${state.goal_id && goal} topic=${topic} here=${video} /></div>
+      <${Source} part=${part} goal=${state.goal_id && goal} topic=${topic} here=${video} again=${again} /></div>
     <p class=${classes('countdown', paused && 'paused')} role="timer" aria-label=${`${duration(Math.abs(left) / 1000)} ${over ? 'over' : 'left'}`}>${over ? '+' : ''}${clock(Math.abs(left))}</p>
     <span class="progress" aria-hidden="true"><i style=${`width:${Math.min(100, elapsed / state.length * 100)}%`}></i></span>
     <p class="said">${video && paused && !elapsed ? 'The clock runs while the video plays.' : paused ? html`Paused for ${clock(Date.now() - state.pausedAt)}` : over ? `${duration(state.length / 1000)} done. ${video && settings.atZero === 'break' ? 'The break comes when the video ends, or when you pause it.' : 'Go on as long as you like.'}` : `Until ${timeOf(Date.now() + left)}, then ${settings.atZero === 'break' ? `a ${settings.breakMinutes} minute break` : 'the clock runs on'}`}</p>
@@ -111,5 +111,5 @@ function Break({ state, left, each, next }) {
 /** Takes the place of today's list while a block or a break runs. */
 export function Clock({ day, next }) {
   const { state, left, elapsed } = timer.use()
-  return html`<table class="focus on"><tbody><tr><td>${state.phase === 'break' ? html`<${Break} state=${state} left=${left} each=${day.each} next=${next} />` : html`<${Running} settings=${day.settings} state=${state} left=${left} elapsed=${elapsed} />`}</td></tr></tbody></table>`
+  return html`<table class="focus on"><tbody><tr><td>${state.phase === 'break' ? html`<${Break} state=${state} left=${left} each=${day.each} next=${next} />` : html`<${Running} settings=${day.settings} state=${state} left=${left} elapsed=${elapsed} again=${day.scheduled.again?.count > 0} />`}</td></tr></tbody></table>`
 }

@@ -17,7 +17,15 @@ dan-gsh looks at every pull request, fits it to the others and decides what goes
 - Leave `web/forest` and `web/forest-art` alone: they are Memory Forest's own files. `web/app/forest.js` is the place to adapt it.
 - A new package only if nothing else will do, and say why.
 
-You work for dan-gsh, in the project itself? Then **A new version** in [INSTALL.md](INSTALL.md) says how a change goes out: localhost first, and nothing is pushed before dan-gsh is satisfied.
+## In dan-gsh's own project
+
+Working for dan-gsh in the project itself, two more things hold:
+
+- **No push until dan-gsh says so.** No commit goes to GitHub, no tag, no release, and nothing to the website. Build and test it here, show it on localhost, and stop there.
+- **Every change goes into [CHANGELOG.md](CHANGELOG.md) as soon as it is made,** under `## [Unreleased]`, in the order it was made: one line each under Added, Changed,
+  Deprecated, Removed, Fixed or Security, in words a student understands. What only concerns the project begins with `Project:`.
+
+When dan-gsh releases, that part gets its number and date, and a new, empty Unreleased begins. **A new version** in [INSTALL.md](INSTALL.md) has the steps.
 
 ## Running and testing it
 
@@ -37,8 +45,18 @@ and port 4747. Don't run an installer to test something, and don't run `tools/tr
 
 - Questions, solutions or pages of GATE Overflow or any book, not in a test or a picture either. Every Cosmo gets the books from GATE Overflow itself. Make up your own.
 - Anyone's study data, names, keys or passwords.
-- A change to a step of `MIGRATIONS` in `server/db.mjs` that is there already. Everyone's study record has been through it. Add a new step at the end, and a test that brings an old file up to date.
+- A change to a step of `MIGRATIONS` in `server/db.mjs` that is there already. Everyone's study record has been through it.
 - Anything that sends what a student enters to someone else.
+
+## When you change what is stored
+
+People skip versions: somebody with 1.1 may get 2.5 next. Their data takes every step in between, in order, and nothing may get lost on the way.
+
+- Anything new or different in the data file is a new step at the end of `MIGRATIONS`. It turns what is there into what the new Cosmo expects, for a file that is full. Never rely on
+  a file being new, and never throw away what a student entered.
+- `test/data` has a made-up data file of every version that was released, and `test/upgrade.test.mjs` takes each of them to today. Those tests pass, or the change isn't done.
+- A setting that is new gets a default in `server/settings.mjs`. One that changes its meaning gets a new name.
+- `name`, `appId`, `productName`, `publish` and `nsis` in `package.json` stay as they are, and so does the project's address on GitHub. Every Cosmo out there looks for updates there.
 
 ## How Cosmo should feel
 

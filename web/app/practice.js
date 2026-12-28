@@ -1,30 +1,32 @@
-// Practice: a subject, a topic, its GATE questions, one at a time, with a clock that only counts up.
+// Practice: a subject, a topic, its GATE questions, one at a time, with a clock that only counts up. The section at the left leads to mixed tests: mixed.js.
 import { api, changed, classes, clock, go, html, number, percent, s, shared, useData, useEffect, useRef, useState, whenOf } from './lib.js'
 import { Button, Choice, Empty, Icon, Meter, attempt, failed, typing } from './ui.js'
 import { Sign } from './signs.js'
+import { Body, LEVEL, choosing, kindOf, letterOf, nameOf, reveal } from './question.js'
+import { Framed } from './side.js'
+import { Setup, Test } from './mixed.js'
 
-const LEVEL = { 1: 'Easy', 2: 'Medium', 3: 'Hard' }
-/** "GATE CSE 2021 Set 1, Q 52" */
-const nameOf = q => `${q.exam} ${q.year}${q.paper ? ` ${q.paper}` : ''}${q.number ? `, Q ${q.number}` : ''}`
 const sum = (list, f) => list.reduce((n, x) => n + f(x), 0)
 
 /** How the list is sorted and what it shows. It stays while the app is open. */
 const view = shared({ sort: 'new', show: 'all' })
-const SORTS = [['new', 'Newest'], ['old', 'Oldest'], ['easy', 'Easiest'], ['hard', 'Hardest']]
-const SHOWS = [['all', 'All'], ['open', 'Not tried'], ['failed', 'Failed']]
+const SORTS = [['new', 'Newest'], ['old', 'Oldest'], ['easy', 'Easiest'], ['hard', 'Hardest'], ['wrong', 'Incorrect', 'What you got wrong and haven’t solved since']]
+const SHOWS = [['all', 'All'], ['open', 'Not tried']]
 const byYear = (a, b) => b.year - a.year, byLevel = (a, b) => a.level - b.level || (a.marks ?? 1.5) - (b.marks ?? 1.5)
-const ORDER = { new: byYear, old: (a, b) => byYear(b, a), easy: (a, b) => byLevel(a, b) || byYear(a, b), hard: (a, b) => byLevel(b, a) || byYear(a, b) }
-const arranged = (questions, { sort, show }) => questions.filter(q => show === 'all' || (show === 'open' ? !q.state : q.state === 'failed')).toSorted(ORDER[sort])
+const ORDER = { new: byYear, old: (a, b) => byYear(b, a), easy: (a, b) => byLevel(a, b) || byYear(a, b), hard: (a, b) => byLevel(b, a) || byYear(a, b), wrong: (a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : byYear(a, b)) }
+const arranged = (questions, { sort, show }) => questions.filter(q => (sort === 'wrong' ? q.state === 'failed' : show === 'all' || !q.state)).toSorted(ORDER[sort])
 /** The questions you are going through, in the order they had when you began: one that is solved now doesn't slip out from under you. */
 let run = { topic: null, ids: [] }
+/** You came to a question some other way than through its list: these are the ones around it. */
+const among = (topic, id, ids) => { if (run.topic !== topic || !run.ids.includes(id)) run = { topic, ids: ids.includes(id) ? ids : [id, ...ids] } }
 
 /** Solved, failed and still to come, as one bar. */
 function Bar({ total, solved, failed }) {
   const part = n => ({ style: `width:${n / total * 100}%` })
-  return html`<span class="tally" role="img" aria-label=${`${solved} solved, ${failed} failed, of ${total}`}><i class="solved" ...${part(solved)}></i><i class="failed" ...${part(failed)}></i></span>`
+  return html`<span class="tally" role="img" aria-label=${`${solved} solved, ${failed} incorrect, of ${total}`}><i class="solved" ...${part(solved)}></i><i class="failed" ...${part(failed)}></i></span>`
 }
 /** The same as "205 / 92"; the bar beside it says it in words. */
-const Tally = ({ solved, failed }) => html`<span class="tally-text" aria-hidden="true" title=${`${solved} solved, ${failed} failed`}>${solved + failed > 0 && html`<span class=${solved ? 'solved' : ''}>${number(solved)}</span>/<span class=${failed ? 'failed' : ''}>${number(failed)}</span>`}</span>`
+const Tally = ({ solved, failed }) => html`<span class="tally-text" aria-hidden="true" title=${`${solved} solved, ${failed} incorrect`}>${solved + failed > 0 && html`<span class=${solved ? 'solved' : ''}>${number(solved)}</span>/<span class=${failed ? 'failed' : ''}>${number(failed)}</span>`}</span>`
 
 /** A subject, with its sign, or a topic. */
 function Row({ to, name, note, sign, ...of }) {
@@ -47,21 +49,21 @@ function Topics({ data, subject }) {
       note=${[`${number(t.total)} question${s(t.total)}`, t.tries > 0 && `${percent(t.correct / t.tries)} right`, t.day && `last ${whenOf(t.day, data.today)}`].filter(Boolean).join(' · ')} />`)}</ul>`
 }
 
-const STATES = { solved: ['check', 'Solved'], failed: ['close', 'Failed'] }
+const STATES = { solved: ['check', 'Solved'], failed: ['close', 'Incorrect'] }
 function List({ topic, subject }) {
   const { data, error } = useData(`/practice/topics/${topic}`), v = view.use()
   if (error) return html`<${Empty} title=${error.message}><p><a href="#/practice">All subjects</a></p><//>`
   if (!data) return null
   if (!data.questions.length) return html`<${Empty} title=${`No questions on ${data.title}`}><p>GATE has not asked about it so far. <a href=${`#/practice/${subject}`}>${data.subject}</a></p><//>`
-  const list = arranged(data.questions, v), tried = data.questions.filter(q => q.state).length, first = list.find(q => !q.state) ?? list.find(q => q.state === 'failed') ?? list[0], open = q => { run = { topic, ids: list.map(q => q.id) }; go(`/practice/${subject}/${topic}/${q.id}`) }
+  const list = arranged(data.questions, v), tried = data.questions.filter(q => q.state).length, wrong = v.sort === 'wrong', first = list.find(q => !q.state) ?? list.find(q => q.state === 'failed') ?? list[0], open = q => { run = { topic, ids: list.map(q => q.id) }; go(`/practice/${subject}/${topic}/${q.id}`) }
   return html`<${Path}> · <a href=${`#/practice/${subject}`}>${data.subject}</a><//>
-    <div class="head"><div><h1>${data.title}</h1><p>${number(data.questions.length)} question${s(data.questions.length)}${tried ? `, ${number(tried)} tried` : ''}.</p></div>
+    <div class="head"><div><h1>${data.title}</h1><p>${number(data.questions.length)} question${s(data.questions.length)}${tried ? `, ${number(tried)} tried` : ''}${wrong && list.length ? `, ${number(list.length)} incorrect` : ''}.</p></div>
       ${first && html`<${Button} kind="main big" icon="play" onClick=${() => open(first)}>${tried ? 'Go on' : 'Start'}<//>`}</div>
-    <div class="row spread"><${Choice} label="Sort by" value=${v.sort} options=${SORTS} onChange=${sort => view.set({ ...v, sort })} /><${Choice} label="Show" value=${v.show} options=${SHOWS} onChange=${show => view.set({ ...v, show })} /></div>
-    ${list.length ? html`<ol class="questions">${list.map(q => html`<li key=${q.id}><a href=${`#/practice/${subject}/${topic}/${q.id}`} onClick=${e => { e.preventDefault(); open(q) }}>
+    <div class="row spread"><${Choice} label="Sort by" value=${v.sort} options=${SORTS} onChange=${sort => view.set({ ...v, sort })} />${!wrong && html`<${Choice} label="Show" value=${v.show} options=${SHOWS} onChange=${show => view.set({ ...v, show })} />`}</div>
+    ${list.length ? html`<ol class=${classes('questions', wrong && 'wrong-ones')}>${list.map(q => html`<li key=${q.id}><a href=${`#/practice/${subject}/${topic}/${q.id}`} onClick=${e => { e.preventDefault(); open(q) }}>
         <span class=${classes('state', q.state)} title=${STATES[q.state]?.[1] ?? 'Not tried yet'}>${q.state && html`<${Icon} name=${STATES[q.state][0]} size=${15} />`}</span>
         <span class="which">${nameOf(q)}</span><span class="faint">${q.type === 'written' ? 'Written' : q.marks ? `${q.marks} mark${s(q.marks)}` : ''}</span><span class=${`level l${q.level}`}>${LEVEL[q.level]}</span>
-        <span class="figure faint">${q.seconds != null ? clock(q.seconds * 1000) : ''}</span></a></li>`)}</ol>` : html`<p class="faint">${v.show === 'failed' ? 'None of them failed.' : 'You have tried them all.'}</p>`}`
+        <span class="figure faint">${wrong ? q.back && `back ${whenOf(q.back, data.today)}` : q.seconds != null ? clock(q.seconds * 1000) : ''}</span></a></li>`)}</ol>` : html`<p class="faint">${wrong ? 'Nothing here is incorrect.' : 'You have tried them all.'}</p>`}`
 }
 
 // ---- one question
@@ -78,19 +80,11 @@ function useSeconds(running) {
   return ms
 }
 
-/** The pictures have 2.5 pixels to a point of print. So wide, the book's small print is as large as the rest of the page. */
-const SCALE = 0.68
-const Printed = ({ id, part, size, alt = '' }) => html`<img class=${classes('printed', part.length > 1 || part === 'q' ? 'stem' : '')} src=${`/pyq/${id}-${part}.png`} width=${Math.round(size.width * SCALE)} height=${Math.round(size.height * SCALE)} alt=${alt} draggable=${false} />`
-
-const spoken = { one: '', many: 'one or more are right', number: 'type a number', truth: 'true or false', written: 'mark it yourself' }
-/** What there is to choose from when it isn't printed. */
-const CHOICES = { truth: ['True', 'False'], written: ['Solved', 'Failed'] }
-const reveal = (type, answer) => (type === 'number' ? answer.split(';').map(r => { const [a, b = a] = r.split(':'); return Number(a) === Number(b) ? a : `${a} to ${b}` }).join(' or ') : answer.split(';').join(', '))
-
-function Question({ q, onNext, onBack, onList }) {
-  const [said, say] = useState(''), [result, setResult] = useState(null), [busy, setBusy] = useState(false), ms = useSeconds(!result), { type, pictures } = q, written = type === 'written'
-  const letters = CHOICES[type] ?? [...q.options], chosen = said ? said.split(';') : [], ready = said.trim() !== '' && (type !== 'number' || Number.isFinite(Number(said)))
-  const choose = l => { if (!result) say(type === 'many' ? (chosen.includes(l) ? chosen.filter(x => x !== l) : [...chosen, l]).sort().join(';') : l) }
+/** `last` is what the button after the last question says. */
+function Question({ q, onNext, onBack, onList, last = 'Back to the list' }) {
+  const [said, say] = useState(''), [result, setResult] = useState(null), [busy, setBusy] = useState(false), ms = useSeconds(!result), { type } = q, written = type === 'written'
+  const ready = said.trim() !== '' && (type !== 'number' || Number.isFinite(Number(said)))
+  const choose = l => { if (!result) say(choosing(q, said, l)) }
   async function check() {
     if (!ready || busy || result) return
     setBusy(true); const out = await attempt('POST', `/practice/questions/${q.id}`, { answer: said.trim(), seconds: Math.round(ms / 1000) }); setBusy(false)
@@ -98,8 +92,8 @@ function Question({ q, onNext, onBack, onList }) {
   }
   const keys = useRef(), on = onNext ?? onList
   keys.current = e => {
-    const at = 'abcde'.indexOf(e.key.toLowerCase()), n = at >= 0 ? at : Number(e.key) - 1
-    if (letters[n] && e.key !== ' ') choose(letters[n])
+    const letter = letterOf(q, e.key)
+    if (letter) choose(letter)
     else if (e.key === 'Enter' && !e.target.closest?.('a, button:not(.option)')) result ? on() : check()
     else if (e.key === 'ArrowRight') onNext?.()
     else if (e.key === 'ArrowLeft') onBack?.()
@@ -110,30 +104,46 @@ function Question({ q, onNext, onBack, onList }) {
   const field = useRef()
   useEffect(() => { field.current?.focus() }, [])
 
-  const rights = written ? [result?.correct && 'Solved'] : result?.answer.split(';') ?? [], mark = l => classes('option', chosen.includes(l) && 'on', result && (rights.includes(l) ? 'right' : chosen.includes(l) && 'wrong'))
+  const rights = result && { correct: result.correct, letters: written ? [result.correct && 'Solved'] : result.answer.split(';') }
   const how = link => html`<a href=${link} target="_blank" rel="noreferrer" onClick=${e => e.currentTarget.blur()}>How it is solved</a>`
   return html`<article class="question">
-    <div class="question-head"><p><b>${nameOf(q)}</b><span class="faint">${[q.marks && `${q.marks} mark${s(q.marks)}`, spoken[type]].filter(Boolean).map(x => ` · ${x}`).join('')}</span></p><span class=${`level l${q.level}`}>${LEVEL[q.level]}</span>
+    <div class="question-head"><p><b>${nameOf(q)}</b><span class="faint">${kindOf(q)}</span></p><span class=${`level l${q.level}`}>${LEVEL[q.level]}</span>
       <span class="stopwatch" role="timer" aria-label="Time on this question">${clock(ms)}</span></div>
-    ${pictures.whole ? html`<${Printed} id=${q.id} part="whole" size=${pictures.whole} alt=${q.words} />` : html`<${Printed} id=${q.id} part="q" size=${pictures.q} alt=${q.words} />`}
-    ${type === 'number' ? html`<form class="row" onSubmit=${e => { e.preventDefault(); result ? on() : check() }}><input ref=${field} class=${classes('number', result && (result.correct ? 'right' : 'wrong'))} inputmode="decimal" autocomplete="off" aria-label="Your answer" placeholder="Your answer" value=${said} readonly=${Boolean(result)} onInput=${e => say(e.target.value)} /></form>`
-      : html`<div class=${classes('options', (pictures.whole || CHOICES[type]) && 'short')} role="group" aria-label="Options">${letters.map(l => html`<button key=${l} type="button" class=${mark(l)} aria-pressed=${chosen.includes(l)} disabled=${Boolean(result)} onClick=${() => choose(l)}><span class="letter">${l}</span>${pictures[l] && html`<${Printed} id=${q.id} part=${l} size=${pictures[l]} alt="" />`}</button>`)}</div>`}
+    <${Body} q=${q} said=${said} say=${type === 'number' ? say : choose} rights=${rights} enter=${() => (result ? on() : check())} field=${field} />
     <div class="question-foot">
       ${result ? html`<p class=${result.correct ? 'right' : 'wrong'} role="status"><${Icon} name=${result.correct ? 'check' : 'close'} /><span><b>${written ? said : result.correct ? 'Right' : 'Not right'}</b>${result.correct ? `, in ${clock(result.seconds * 1000)}.` : written ? '.' : `. The answer is ${reveal(type, result.answer)}.`}</span></p>${how(result.solution)}`
-        : html`${written && how(q.solution)}${q.last && html`<p class="faint">${q.state === 'solved' ? 'Solved' : 'Failed'} before, in ${clock(q.last.seconds * 1000)}.</p>`}`}
+        : html`${written && how(q.solution)}${q.last && html`<p class="faint">${q.state === 'solved' ? 'Solved' : 'Incorrect'} last time, in ${clock(q.last.seconds * 1000)}.</p>`}`}
       <span class="row">${onBack && html`<${Button} kind="quiet" icon="left" title="The question before (←)" aria-label="The question before" onClick=${onBack} />`}
-        ${result ? html`<${Button} kind="main big" onClick=${on}>${onNext ? 'Next question' : 'Back to the list'}<//>` : html`${onNext && html`<${Button} kind="quiet" title="Leave it for now (→)" onClick=${onNext}>Skip<//>`}<${Button} kind="main big" disabled=${!ready || busy} onClick=${check}>${written ? 'Save' : 'Check'}<//>`}</span></div></article>`
+        ${result ? html`<${Button} kind="main big" onClick=${on}>${onNext ? 'Next question' : last}<//>` : html`${onNext && html`<${Button} kind="quiet" title="Leave it for now (→)" onClick=${onNext}>Skip<//>`}<${Button} kind="main big" disabled=${!ready || busy} onClick=${check}>${written ? 'Save' : 'Check'}<//>`}</span></div></article>`
+}
+
+/** A question as it was when it came up: an answer given now doesn't change it. */
+function useQuestion(id) {
+  const { data, error } = useData(id ? `/practice/questions/${id}` : null), q = useRef(null)
+  if (data?.id === id && q.current?.id !== id) q.current = data
+  return { q: q.current?.id === id ? q.current : null, error }
 }
 
 function Solve({ id, topic, subject }) {
-  const { data: list } = useData(`/practice/topics/${topic}`), { data, error } = useData(`/practice/questions/${id}`), q = useRef(null)
+  const { data: list } = useData(`/practice/topics/${topic}`), { q, error } = useQuestion(id)
   if (error) return html`<${Empty} title=${error.message}><p><a href=${`#/practice/${subject}/${topic}`}>Back to the list</a></p><//>`
-  if (data?.id === id && q.current?.id !== id) q.current = data // as it was when it came up: an answer given now doesn't change it
-  if (!list || q.current?.id !== id) return null
-  if (run.topic !== topic || !run.ids.includes(id)) run = { topic, ids: arranged(list.questions, { ...view.get(), show: 'all' }).map(q => q.id) }
-  const at = run.ids.indexOf(id), to = n => at >= 0 && run.ids[n] && (() => go(`/practice/${subject}/${topic}/${run.ids[n]}`))
-  return html`<${Path}> · <a href=${`#/practice/${subject}`}>${list.subject}</a> · <a href=${`#/practice/${subject}/${topic}`}>${list.title}</a> ${at >= 0 && html`<span class="faint">· ${at + 1} of ${run.ids.length}</span>`}<//>
-    <${Question} key=${id} q=${q.current} onNext=${to(at + 1)} onBack=${to(at - 1)} onList=${() => go(`/practice/${subject}/${topic}`)} />`
+  if (!list || !q) return null
+  among(topic, id, arranged(list.questions, { ...view.get(), show: 'all' }).map(q => q.id))
+  const at = run.ids.indexOf(id), to = n => run.ids[n] && (() => go(`/practice/${subject}/${topic}/${run.ids[n]}`))
+  return html`<${Path}> · <a href=${`#/practice/${subject}`}>${list.subject}</a> · <a href=${`#/practice/${subject}/${topic}`}>${list.title}</a> <span class="faint">· ${at + 1} of ${run.ids.length}</span><//>
+    <${Question} key=${id} q=${q} onNext=${to(at + 1)} onBack=${to(at - 1)} onList=${() => go(`/practice/${subject}/${topic}`)} />`
+}
+
+/** Today's questions that come back, one after the other, whatever they are about. Which topic it is isn't said, as in the exam. */
+function Again({ id }) {
+  const { data, error } = useData('/practice/again'), { q, error: gone } = useQuestion(id), ids = data?.questions.map(x => x.id)
+  useEffect(() => { if (!id && ids?.length) { run = { topic: 'again', ids }; location.replace(`#/practice/again/${ids[0]}`) } }, [id, ids?.join()])
+  if (error || gone) return html`<${Empty} title=${(error ?? gone).message}><p><a href="#/">Back to today</a></p><//>`
+  if (!id && ids && !ids.length) return html`<${Empty} title="Nothing to solve again today"><p>Every question you try comes back one day, the ones you got wrong soonest. <a href="#/">Back to today</a></p><//>`
+  if (!ids || !q) return null
+  among('again', id, ids)
+  const at = run.ids.indexOf(id), to = n => run.ids[n] && (() => go(`/practice/again/${run.ids[n]}`))
+  return html`<${Path}> <span class="faint"> · To solve again · ${at + 1} of ${run.ids.length}</span><//><${Question} key=${id} q=${q} onNext=${to(at + 1)} onBack=${to(at - 1)} onList=${() => go('/')} last="Back to today" />`
 }
 
 /** The questions are GATE Overflow's, so Cosmo doesn't bring them along: it gets the books from them and cuts the questions out here. */
@@ -152,10 +162,10 @@ function Books() {
 }
 
 export function Practice({ at }) {
-  const [subject, topic, id] = at.map(Number), { data } = useData(id ? null : '/practice')
+  const [first, second, third] = at, own = first === 'test' || first === 'again', [subject, topic, id] = own ? [] : at.map(Number), { data } = useData(own || id ? null : '/practice')
+  if (first === 'again') return html`<${Again} id=${Number(second) || null} />`
+  if (first === 'test' && second) return html`<${Test} key=${second} id=${Number(second)} at=${Number(third) || null} />`
   if (id) return html`<${Solve} subject=${subject} topic=${topic} id=${id} />`
-  if (topic) return html`<${List} key=${topic} subject=${subject} topic=${topic} />`
-  if (!data) return null
-  if (!data.size) return html`<${Books} />`
-  return subject ? html`<${Topics} data=${data} subject=${subject} />` : html`<${Subjects} data=${data} />`
+  if (first === 'test') return html`<${Framed} here="test"><${Setup} /><//>`
+  return html`<${Framed} here="pyqs">${topic ? html`<${List} key=${topic} subject=${subject} topic=${topic} />` : !data ? null : !data.size ? html`<${Books} />` : subject ? html`<${Topics} data=${data} subject=${subject} />` : html`<${Subjects} data=${data} />`}<//>`
 }

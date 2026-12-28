@@ -23,14 +23,14 @@ const LIBS = {
   'mono.woff2': '@fontsource-variable/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-wght-normal.woff2',
 }
 
-/** `copies`, `books` and `desk` are there when Cosmo runs with files of its own: see main.mjs. */
-export function routes({ store, forest, weather, timer, practice = null, books = null, copies = null, desk = null, fetch = globalThis.fetch }) {
+/** `copies`, `books`, `version` and `desk` are there when Cosmo runs with files of its own: see main.mjs. */
+export function routes({ store, forest, weather, timer, practice = null, mixed = null, books = null, copies = null, version = null, desk = null, fetch = globalThis.fetch }) {
   const list = [], on = (method, path, work) => list.push({ method, path: new RegExp(`^/api${path.replace(':id', '(?<id>\\d{1,15})')}$`), work })
   const atDesk = () => { need(desk, 'Only the app can do that.', 409); return desk }
   const read = async (url, item) => fetchPlaylist(url, { apiKey: store.settings().youtubeKey, fetch, ...item })
 
   on('GET', '/ping', () => ({ app: 'cosmo' }))
-  on('GET', '/today', () => ({ ...agenda(store), settings: publicSettings(store.settings()), timer: timer.current(), minimum: store.minimum(), colour: forest.colour() }))
+  on('GET', '/today', () => ({ ...agenda(store, practice?.again()), settings: publicSettings(store.settings()), timer: timer.current(), minimum: store.minimum(), colour: forest.colour(), news: version?.news() ?? null, test: mixed?.running() ?? null }))
   on('POST', '/todos', ({ body }) => store.addTodo(body))
   on('POST', '/todos/order', ({ body }) => { need(Array.isArray(body.ids), 'Send your list in order.'); store.orderTodos(body.ids) })
   on('DELETE', '/todos/:id', ({ id }) => store.removeTodo(id))
@@ -73,13 +73,19 @@ export function routes({ store, forest, weather, timer, practice = null, books =
   on('GET', '/practice', () => practice.overview())
   on('GET', '/practice/books', () => ({ ...books?.state(), choose: Boolean(desk) }))
   on('POST', '/practice/books', async ({ body }) => { if (!body.own) books.get(); else { const files = await atDesk().pick(); if (files) books.use(files) } return books.state() })
+  on('GET', '/practice/again', () => practice.again())
+  on('GET', '/practice/tests', () => mixed.overview())
+  on('POST', '/practice/tests', ({ body }) => mixed.begin(body))
+  on('GET', '/practice/tests/:id', ({ id }) => mixed.test(id))
+  on('POST', '/practice/tests/:id', ({ id, body }) => mixed.answer(id, body))
+  on('POST', '/practice/tests/:id/end', ({ id }) => mixed.end(id))
   on('GET', '/practice/topics/:id', ({ id }) => practice.topic(id))
   on('GET', '/practice/questions/:id', ({ id }) => practice.question(id))
   on('POST', '/practice/questions/:id', ({ id, body }) => practice.attempt(id, body))
 
   on('GET', '/stats', ({ query }) => stats(store, practice?.bank ?? null, { subject: query.get('subject') ? Number(query.get('subject')) : null, days: Number(query.get('days') ?? 0) }))
   on('GET', '/settings', () => publicSettings(store.settings()))
-  on('PATCH', '/settings', ({ body }) => { const now = store.saveSettings(body); if (body.theme) desk?.theme(now.theme); return publicSettings(now) })
+  on('PATCH', '/settings', ({ body }) => { const now = store.saveSettings(body); if (body.theme) desk?.theme(now.theme); if (body.updates !== undefined) desk?.updates(now.updates); return publicSettings(now) })
 
   on('GET', '/timer', () => ({ state: timer.current() }))
   on('POST', '/timer', ({ body }) => timer.act(body.action, body))
@@ -94,7 +100,9 @@ export function routes({ store, forest, weather, timer, practice = null, books =
 
   on('GET', '/export', () => store.exportAll())
   /** What Export made, or one of the daily copies. */
-  on('POST', '/import', async ({ body }) => { const data = Buffer.isBuffer(body) ? readCopy(body) : body; copies?.before(); await store.importAll(data); desk?.theme(store.settings().theme) })
+  on('POST', '/import', async ({ body }) => { const data = Buffer.isBuffer(body) ? readCopy(body) : body; copies?.before(); await store.importAll(data); desk?.theme(store.settings().theme); desk?.updates(store.settings().updates) })
+  on('POST', '/update', () => atDesk().restart())
+  on('POST', '/update/seen', () => version?.seen())
   on('GET', '/data', () => ({ version: about.version, app: Boolean(desk), ...copies?.state() }))
   on('POST', '/data/open', ({ body }) => atDesk().open(body.what === 'copies' ? copies.folder() : copies.file))
   on('POST', '/data/copies', async () => { const to = await atDesk().choose(copies.folder()); if (to) copies.moveTo(to); return copies.state() })

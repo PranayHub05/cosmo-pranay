@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs'
 
 export function changesOf(version, text = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8')) {
-  const part = text.split(/^## /m).slice(1).find(p => p.startsWith(`${version} `))
-  return part?.slice(part.indexOf('\n')).trim() || null
+  const part = text.split(/^## /m).slice(1).find(p => p.startsWith(`[${version}] - `))
+  return part?.slice(part.indexOf('\n')).replace(/^\[[^\]]+\]: \S+$/gm, '').trim() || null // without the addresses at the end of the file
 }
 
 if (import.meta.main) {

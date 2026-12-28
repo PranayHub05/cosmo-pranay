@@ -69,6 +69,14 @@ function Head({ day }) {
     <span class="progress" aria-hidden="true"><i style=${`width:${Math.min(100, done / target * 100)}%`}></i></span></header>`
 }
 
+const CHANGES = 'https://github.com/dan-gsh/cosmo/blob/main/CHANGELOG.md'
+/** One quiet line about Cosmo itself: a newer version is ready, or this one is new. It is gone once you have dealt with it. */
+function News({ ready, updated }) {
+  const seen = () => attempt('POST', '/update/seen'), what = html`<a href=${CHANGES} target="_blank" rel="noreferrer" onClick=${updated && seen}>What’s new</a>`
+  return html`<p class="news" role="status">${ready ? html`<span><b>Cosmo ${ready} is ready.</b> It installs when you close Cosmo.</span>${what}<${Button} kind="quiet" onClick=${() => attempt('POST', '/update')}>Restart now<//>`
+    : html`<span>Cosmo is now ${updated}.</span>${what}<${Button} kind="quiet" icon="close" title="Close" aria-label="Close" onClick=${seen} />`}</p>`
+}
+
 export function Today() {
   const { data: day } = useData('/today'), { state } = timer.use(), now = writing.use(), { list, drag } = useOrder(day?.list ?? [])
   const keys = useRef()
@@ -87,7 +95,7 @@ export function Today() {
   if (state) return html`<${Clock} day=${day} next=${list.filter(t => !t.done && t.id !== state.todo_id).map(t => ({ ...t, name: about(t)[0], label: label(t) }))} />${day.settings.focusForest && html`<${Forest} key="behind" backdrop />`}`
   const first = !list.length && !day.scheduled.lectures.length && !day.scheduled.books.length && !day.topics.review.length && !day.done
   return html`<table class="day"><tbody><tr><td>
-      <${Head} day=${day} />
+      ${day.news && !day.test && html`<${News} ...${day.news} />`}<${Head} day=${day} />
       ${now && html`<${Strip} key=${now.session?.id ?? `t${now.todo.id}`} ...${now} each=${day.each} onDone=${() => writing.set(null)} />`}
       ${list.length > 0 && html`<ol class="picks">${list.map((t, i) => html`<${Pick} key=${t.id} t=${t} n=${i + 1} day=${day} ...${drag(t.id)} />`)}</ol>`}
       ${first ? html`<p class="first">What will you study? Add a task: a YouTube playlist, a book, notes to go through or questions on a topic. For a lecture from anywhere else, press Lecture.</p>` : !list.length && html`<p class="first">Nothing picked for today yet.</p>`}

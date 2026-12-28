@@ -1,7 +1,7 @@
 // Cosmo's program: it opens the data file, keeps a daily copy of it, and serves the screens to this computer only.
 // The app starts it beside its window (desktop/program.mjs). Run by itself it serves a browser: npm run demo, or npm run dev.
 import { spawn } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { openDb } from './db.mjs'
@@ -12,7 +12,10 @@ import { createForest } from './forest/forest.mjs'
 import { createWeather } from './forest/weather.mjs'
 import { createWeb } from './api.mjs'
 import { createPractice, openBank } from './practice.mjs'
+import { createMixed } from './mixed.mjs'
 import { createBooks } from './books.mjs'
+import { createVersion } from './version.mjs'
+import about from '../package.json' with { type: 'json' }
 
 const HOST = '127.0.0.1', HOUR = 3_600_000
 
@@ -24,18 +27,25 @@ const listen = (web, port, last = port + 10) => new Promise((done, fail) => {
 
 /**
  * `port` is any free one unless you say so: 4747 is that of the installed app, and only the app may take it. `data` is the folder for everything Cosmo writes, `bank` the file with the questions, `copies` the folder for the daily copies until
- * you choose another. `desk` is what only the app can do: come to the front, open a folder, ask for one, open a link, wear the theme. A demo is a made-up year in memory.
+ * you choose another. `desk` is what only the app can do: come to the front, open a folder, ask for one, open a link, wear the theme, install a newer version. A demo is a made-up
+ * year in memory.
  */
 export async function start({ data, bank, copies: folder = join(data, 'backups'), port = 0, demo = false, desk = null }) {
   if (!demo) mkdirSync(data, { recursive: true })
-  const file = join(data, 'cosmo.db'), db = openDb(demo ? ':memory:' : file), clock = { skew: 0 }, store = createStore(db, { clock: () => Date.now() + clock.skew }), weather = createWeather(store), questions = openBank(bank)
+  const file = join(data, 'cosmo.db'), first = demo || !existsSync(file), db = openDb(demo ? ':memory:' : file, { keep: join(data, 'backups') }), clock = { skew: 0 }, store = createStore(db, { clock: () => Date.now() + clock.skew }), weather = createWeather(store), questions = openBank(bank)
   if (demo) await (await import('./demo.mjs')).fillDemo(store, clock, questions) // the app is built without it
   const copies = demo ? null : createCopies({ db, store, file, folder, beside: join(data, 'backups') }), daily = copies && setInterval(copies.keep, HOUR).unref()
-  copies?.keep(); desk?.theme(store.settings().theme)
-  const timer = createTimer(store), practice = createPractice({ store, bank: questions, timer }), books = createBooks({ file: bank, folder: join(data, 'books'), practice })
-  const web = createWeb({ store, weather, forest: createForest(store, weather), timer, practice, books, copies, desk }), at = await listen(web, port)
+  const version = createVersion(store, { version: about.version, first })
+  copies?.keep(); desk?.theme(store.settings().theme); desk?.updates(store.settings().updates)
+  const timer = createTimer(store), practice = createPractice({ store, bank: questions, timer }), mixed = createMixed({ store, practice }), books = createBooks({ file: bank, folder: join(data, 'books'), practice })
+  const web = createWeb({ store, weather, forest: createForest(store, weather), timer, practice, mixed, books, copies, version, desk }), at = await listen(web, port)
+  mixed.running() // one whose time ran out while Cosmo was closed is written down now
   return {
     port: at, url: `http://localhost:${at}/`,
+    /** A newer version is ready to be installed, or null: none is any more. */
+    update: version.ready,
+    /** A block or a test is running, and goes on when Cosmo is closed: whoever comes back to it shouldn't have to wait for an update. */
+    get busy() { return timer.current()?.phase === 'focus' || mixed.running() != null },
     /** Hears out the last request, a page that closes sends one, and leaves the data file whole. */
     async close() {
       clearInterval(daily)

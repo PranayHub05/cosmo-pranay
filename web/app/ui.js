@@ -2,6 +2,7 @@
 import { change, classes, html, percent, shared, useEffect, useLayoutEffect, useRef, useState } from './lib.js'
 
 const PATHS = {
+  panel: 'M4 5h16v14H4zM9.5 5v14', shuffle: 'M4 7h3.5l9 10H20M4 17h3.5l2.4-2.7M14 9.8L16.5 7H20M17.5 4.5L20 7l-2.5 2.5M17.5 14.5L20 17l-2.5 2.5',
   play: 'M7 4.5v15l12-7.5z', pause: 'M8 5v14M16 5v14', stop: 'M6 6h12v12H6z', check: 'M4.5 12.5l5 5 10-11', plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18',
   playlist: 'M4 6h16M4 11h9M4 16h9M16.5 12.5v7l5-3.5z', book: 'M5 4.5h11a3 3 0 013 3v12H8a3 3 0 01-3-3zM5 16.5a3 3 0 013-3h11', questions: 'M4 6.5l1.5 1.5L8.5 5M4 13l1.5 1.5 3-3M4 19.5L5.5 21l3-3M12 7h8M12 13.5h8M12 20h8',
   hours: 'M12 21a8.5 8.5 0 100-17 8.5 8.5 0 000 17zM12 8v5l3.5 2', edit: 'M4 20l1-4L16.5 4.5l3 3L8 19z', trash: 'M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13', link: 'M10 14l9-9M13 5h6v6M18 14v5H5V6h5',
@@ -26,8 +27,9 @@ export function show(make) {
   })
 }
 
+export const closeAll = () => { for (const d of open.get()) d.close() }
 // A link in a dialog, or the browser's own Back, leads away from it.
-addEventListener('hashchange', () => { for (const d of open.get()) d.close() })
+addEventListener('hashchange', closeAll)
 
 export function Dialog({ title, onClose, wide, children, foot, onSubmit, class: name }) {
   const ref = useRef(), untouched = useRef(null) // where the focus went by itself

@@ -38,7 +38,7 @@ async function open(how = {}, over = {}) {
   await new Promise(done => site.once('listening', done)); closing.push(() => { site.closeAllConnections(); site.close() })
   const store = createStore(openDb(':memory:')), practice = createPractice({ store, bank: null }); closing.push(() => practice.use(null))
   const make = async (files, out, far) => { made.push(files.map(f => readFileSync(f, 'utf8').slice(0, 5))); far({ done: 9, questions: 2 }); saw.push(it.state()); bankFile(out, over.finds ?? files.length); return over.finds ?? files.length }
-  const it = createBooks({ file, folder: join(dir, 'books'), practice, books, from: `http://127.0.0.1:${site.address().port}/`, enough: 3, silence: 300, make, ...over })
+  const it = createBooks({ file, folder: join(dir, 'books'), practice, books, from: `http://127.0.0.1:${site.address().port}/`, enough: 3, make, ...over })
   return { dir, file, asked, made, saw, practice, how, it, size: () => practice.overview().size }
 }
 const step = ({ it }) => (({ step, error }) => [step, error])(it.state())
@@ -56,7 +56,7 @@ test('one click: the books are fetched, read, and gone again', async () => {
 
 test('what went wrong is said, and a second try goes on from there', async () => {
   for (const [how, why] of [['cut', /broke off/], ['silent', /broke off/], ['gone', /isn’t there any more \(404\)/]]) {
-    const t = await open({ 2: how }); t.it.get(); await t.it.settled()
+    const t = await open({ 2: how }, how === 'silent' ? { silence: 1000 } : {}); t.it.get(); await t.it.settled()
     assert.equal(step(t)[0], 'failed'); assert.match(step(t)[1], why); assert.deepEqual([t.size(), t.made], [0, []])
     t.how[2] = null; t.it.get(); await t.it.settled()
     assert.deepEqual([step(t)[0], t.size(), t.asked], [null, 3, [1, 2, 2, 3]], 'the first book was here already')

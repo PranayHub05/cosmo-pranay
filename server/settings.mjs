@@ -21,6 +21,7 @@ const FIELDS = {
   targetMinutes: [240, int(15, 1200)],
   theme: ['auto', oneOf('auto', 'light', 'dark')],
   youtubeKey: ['', text(200)],
+  updates: [true, bool], // newer versions install themselves
 
   focusMinutes: [90, int(1, 480)],
   breakMinutes: [5, int(1, 120)],
@@ -48,6 +49,9 @@ export function cleanSettings(patch) {
   }
   return patch
 }
+
+/** Of settings from elsewhere, those this Cosmo knows. One that is gone, or that means something else by now, starts at its default. */
+export const knownSettings = given => Object.fromEntries(Object.entries(given ?? {}).filter(([k, v]) => FIELDS[k]?.[1](v)))
 
 /** What a page may see: whether there is an API key, never the key. */
 export const publicSettings = ({ youtubeKey, ...rest }) => ({ ...rest, youtubeKeySet: Boolean(youtubeKey) })

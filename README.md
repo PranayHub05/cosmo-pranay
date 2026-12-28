@@ -57,15 +57,25 @@ One look shows how your memory is doing: green is fresh, yellow is fading, orang
 
 3,795 GATE questions from 1987 to 2026, sorted by subject and topic. Solve one, check your answer, go to the next.
 
-Cosmo remembers which ones you got wrong, so you can go back to just those.
+Every question comes back, like your notes do: one you got wrong the next day, an easy one after months.
 
-They come from [GATE Overflow](https://gateoverflow.in)’s free books, which Cosmo gets for you with one click. The question in the picture is made up.
+They are from [GATE Overflow](https://gateoverflow.in)’s free books, which Cosmo gets for you with one click. The question in the picture is made up.
+
+<br clear="all">
+
+### Testing yourself
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/mixed-dark.webp"><img align="left" width="440" src="docs/mixed-light.webp" alt="Setting up a mixed test: six of eleven subjects are ticked, for 20 questions in 55 minutes"></picture>
+
+Tick some subjects, or all of them, and set how many questions and how much time. The questions come mixed, as in the exam, and nothing is given away before the end.
+
+Then you see how many were right, and you can go through them one by one.
 
 <br clear="all">
 
 ### Getting through a thick book
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/book-dark.webp"><img align="left" width="440" src="docs/book-light.webp" alt="A book in Cosmo: six pages for today, 325 left, finished on February 13, in time for February 28"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/book-dark.webp"><img align="right" width="440" src="docs/book-light.webp" alt="A book in Cosmo: six pages for today, 325 left, finished on February 13, in time for February 28"></picture>
 
 Say by when you want to finish it. Cosmo tells you which pages to read today, learns how fast you read, and works out the day you will be done.
 
@@ -75,7 +85,7 @@ It remembers your pace, so the next book starts with a good guess.
 
 ### Knowing where you stand
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/score-dark.webp"><img align="right" width="440" src="docs/score-light.webp" alt="A preparation score of 44 out of 100, and how it rose over the year"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/score-dark.webp"><img align="left" width="440" src="docs/score-light.webp" alt="A preparation score of 44 out of 100, and how it rose over the year"></picture>
 
 The preparation score says what an average GATE paper would give you today, out of 100. It goes by your hours, your notes and the questions you solved.
 
@@ -101,7 +111,7 @@ There are eight sceneries to choose from, and two more that turn up around Chris
 
 There is no account, and nobody else gets to see what you enter. Your record is one ordinary file that belongs to you, and Cosmo keeps a copy of each of the last 14 days.
 
-It goes online only for your YouTube playlists, to get the questions once, and for real weather in your forest if you switch that on.
+It goes online only for your YouTube playlists, to get the questions once, to look for a newer version of itself, and for real weather in your forest if you switch that on.
 
 ## Get Cosmo
 

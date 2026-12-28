@@ -1,8 +1,8 @@
 // Everything the app can do to its data. The API is a thin layer over this, and so are the tests.
-import { transaction } from './db.mjs'
+import { bringUpToDate, openDb, transaction } from './db.mjs'
 import { DAY_MS, addDays, dayOf, daysBetween, isDay } from './days.mjs'
 import { UserError, need } from './errors.mjs'
-import { DEFAULT_SETTINGS, cleanSettings } from './settings.mjs'
+import { DEFAULT_SETTINGS, cleanSettings, knownSettings } from './settings.mjs'
 import { DEFAULT_FIT, createModel, curves, describe, fit, gradeOf, preview, recalls, replay, outlook } from './memory.mjs'
 import { LAST_STRETCH, capacity, turns } from './calendar.mjs'
 import { alsoCalled } from './terms.mjs'
@@ -34,6 +34,36 @@ const link = v => {
   const s = str(v, 2000, 'link')
   need(!s || /^(https?:\/\/|obsidian:\/\/|notion:\/\/|onenote:|file:\/\/\/)/i.test(s), 'A link should start with https://, or be an obsidian://, notion://, onenote: or file:/// link.')
   return s
+}
+
+/** Puts the rows of an export into these tables, in place of what is there. */
+function fill(db, tables, data) {
+  for (const t of tables.toReversed()) db.prepare(`delete from ${t}`).run()
+  for (const t of tables) {
+    const known = new Set(db.prepare(`select name from pragma_table_info('${t}')`).all().map(c => c.name))
+    for (const row of data[t]) {
+      const cols = Object.keys(row)
+      need(cols.length && cols.every(c => known.has(c)), 'That file has data Cosmo does not know.')
+      db.prepare(`insert into ${t}(${cols.join(', ')}) values (${cols.map(() => '?').join(', ')})`).run(...Object.values(row))
+    }
+  }
+}
+
+/** An export of an older Cosmo as this one would have written it: it goes into a data file of its own version, which then takes all the steps since. */
+function asOfToday(data) {
+  const old = openDb(':memory:', { upTo: data.version })
+  try {
+    old.exec('pragma foreign_keys = off')
+    const tables = old.prepare("select name from sqlite_master where type = 'table' and name not like 'sqlite_%' and name <> 'settings' order by rowid").all().map(t => t.name)
+    need(tables.every(t => Array.isArray(data[t])), "That isn't a file exported from Cosmo.")
+    fill(old, tables, data)
+    for (const [key, value] of [['app', data.settings], ['forest', data.forest], ['forestState', data.forestState]]) old.prepare('insert into settings(key, value) values (?, ?) on conflict(key) do update set value = excluded.value').run(key, JSON.stringify(value ?? {}))
+    bringUpToDate(old)
+    return createStore(old).exportAll()
+  } catch (e) {
+    if (e instanceof UserError) throw e
+    throw new UserError(`That file couldn't be read: ${e.message}`)
+  } finally { old.close() }
 }
 
 export function createStore(db, { clock = Date.now } = {}) {
@@ -415,9 +445,9 @@ export function createStore(db, { clock = Date.now } = {}) {
     refit()
   }
 
-  /** Questions solved in Practice while the clock ran on that topic's questions are what its block is about. */
+  /** Questions solved in Practice while the clock ran on that topic's questions are what its block is about. A block on mixed questions takes them from every topic. */
   function takeIn(id, from, to) {
-    const own = q("select distinct s.id, s.amount, s.correct from attempts a join sessions s on s.id = a.session_id join session_topics st on st.session_id = s.id where s.focus_s = 0 and s.id <> ? and a.at between ? and ? and st.topic_id = (select topic_id from session_topics where session_id = ?)").all(id, from, to, id)
+    const own = q("select distinct s.id, s.amount, s.correct from attempts a join sessions s on s.id = a.session_id join session_topics st on st.session_id = s.id where s.focus_s = 0 and s.id <> ? and a.at between ? and ? and st.topic_id = coalesce((select topic_id from session_topics where session_id = ?), st.topic_id)").all(id, from, to, id)
     if (!own.length) return
     tx(() => {
       for (const s of own) { q('update attempts set session_id = ? where session_id = ?').run(id, s.id); q('delete from sessions where id = ?').run(s.id) }
@@ -466,7 +496,7 @@ export function createStore(db, { clock = Date.now } = {}) {
 
   // ---- in and out
 
-  const TABLES = ['subjects', 'goals', 'goal_items', 'topics', 'todos', 'sessions', 'session_topics', 'watched', 'attempts', 'marks']
+  const TABLES = ['subjects', 'goals', 'goal_items', 'topics', 'todos', 'sessions', 'session_topics', 'watched', 'attempts', 'marks', 'tests', 'test_questions']
   const VERSION = q('pragma user_version').get().user_version
 
   function exportAll() {
@@ -474,23 +504,17 @@ export function createStore(db, { clock = Date.now } = {}) {
     return { app: 'cosmo', version: VERSION, exported: new Date(now()).toISOString(), settings: app, forest: read('forest', {}), forestState: read('forestState', {}), ...Object.fromEntries(TABLES.map(t => [t, q(`select * from ${t}`).all()])) }
   }
 
-  /** Replaces everything with an exported file. The caller keeps a backup. */
+  /** Replaces everything with an exported file, of this Cosmo or an older one. The caller keeps a backup. */
   function importAll(data) {
-    need(data?.app === 'cosmo' && TABLES.every(t => Array.isArray(data[t])), "That isn't a file exported from Cosmo.")
-    need(data.version === VERSION, 'That file comes from another version of Cosmo.')
-    const settingsIn = cleanSettings({ ...data.settings })
+    need(data?.app === 'cosmo' && Number.isInteger(data.version) && data.version > 0, "That isn't a file exported from Cosmo.")
+    need(data.version <= VERSION, 'That file comes from a newer Cosmo. Update the app, then try again.')
+    if (data.version < VERSION) data = asOfToday(data)
+    need(TABLES.every(t => Array.isArray(data[t])), "That isn't a file exported from Cosmo.")
+    const settingsIn = knownSettings(data.settings)
     try {
       tx(() => {
         db.exec('pragma defer_foreign_keys = on')
-        for (const t of TABLES.toReversed()) q(`delete from ${t}`).run()
-        for (const t of TABLES) {
-          const known = new Set(q(`select name from pragma_table_info('${t}')`).all().map(c => c.name))
-          for (const row of data[t]) {
-            const cols = Object.keys(row)
-            need(cols.length && cols.every(c => known.has(c)), 'That file has data Cosmo does not know.')
-            q(`insert into ${t}(${cols.join(', ')}) values (${cols.map(() => '?').join(', ')})`).run(...Object.values(row))
-          }
-        }
+        fill(db, TABLES, data)
         write('app', { ...settingsIn, youtubeKey: read('app', {}).youtubeKey ?? '' })
         write('forest', data.forest ?? {})
         write('forestState', data.forestState ?? {})
@@ -514,7 +538,7 @@ export function createStore(db, { clock = Date.now } = {}) {
   function rows() { const all = events(); return { sessions: q('select * from sessions order by started_at').all(), events: all, topics: topics(all).filter(t => !t.away) } }
 
   return {
-    db, read, write, now, today, settings, saveSettings,
+    db, read, write, now, today, dayOf: t => dayOf(t, settings().rollover), together: tx, settings, saveSettings,
     subjects, topics, topic, outlooks, room, addSubject, editSubject, removeSubject, addTopic, editTopic, removeTopic, todos, todo, addTodo, orderTodos, removeTodo,
     goals, goal, videos, addGoal, editGoal, orderGoals, removeGoal, addVideos, estimateGoal, lastTopic, lastSolved,
     sessions, log, session, saveSession, removeSession, takeIn, marks, mark, unmark, exportAll, importAll, rows,

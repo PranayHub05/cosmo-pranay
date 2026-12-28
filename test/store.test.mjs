@@ -147,7 +147,7 @@ test('which topics are new today, to be reviewed, reviewed, and up later', () =>
 test('the day you aim for goes to notes first, then to lectures and books by the time they still take', () => {
   const { store, study } = open(at(28)), [os, networks] = ['OS', 'Networks'].map(n => store.subjects().find(s => s.short === n)), day = () => agenda(store).scheduled, hours = () => day().lectures.map(g => [g.title, g.short, g.seconds / 3600])
   store.saveSettings({ targetMinutes: 240 })
-  assert.deepEqual(day(), { lectures: [], notes: [], books: [] }, 'nothing to schedule')
+  assert.deepEqual(day(), { lectures: [], notes: [], books: [], again: null }, 'nothing to schedule')
   const tcp = store.addGoal({ kind: 'playlist', title: 'TCP', subject_id: networks.id, total: 30 * 3600 }).id
   assert.deepEqual(hours(), [['TCP', 'Networks', 4]], 'one playlist gets all of it')
   study(27, 60, { topic_id: os.topics[0].id, fresh: true })
@@ -259,7 +259,7 @@ test('a session can be changed without dragging along what no longer fits', () =
 
 // Everyone's study record goes through these steps when Cosmo is updated, and nobody's goes through one twice. So what a step does is fixed for good.
 // Changed something? Undo it, and add a new step at the end of MIGRATIONS. A new step gets its line here.
-const STEPS = ['fcdf37ea86b06340', '722f1a9f21c4da5f', 'e11a79c12c4e721a', 'adcecce4ffd57cf9', '9ff002cc5b01297c']
+const STEPS = ['fcdf37ea86b06340', '722f1a9f21c4da5f', 'e11a79c12c4e721a', 'adcecce4ffd57cf9', '9ff002cc5b01297c', '88ae2b5fa2c822c2']
 test('the steps that bring a data file up to date never change', () => {
   assert.deepEqual(MIGRATIONS.map(step => createHash('sha256').update(step).digest('hex').slice(0, 16)), STEPS)
 })

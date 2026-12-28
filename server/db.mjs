@@ -161,23 +161,59 @@ export const MIGRATIONS = [
   create index watched_session on watched(session_id);
   create index watched_item on watched(item_id);
   `,
+  `
+  -- Mixed tests: the subjects that were ticked, how long it may take, and each question with what was said to it. Once a test is over its answers are tries like all others.
+  create table tests(
+    id integer primary key, at integer not null, day text not null, limit_s integer not null check (limit_s > 0),
+    subjects text not null, -- their ids, as JSON
+    ended_at integer, session_id integer references sessions(id) on delete set null) strict;
+  create table test_questions(
+    test_id integer not null references tests(id) on delete cascade, position integer not null,
+    question integer not null, answer text not null default '', seconds integer not null default 0 check (seconds >= 0),
+    primary key (test_id, position)) strict, without rowid;
+  `,
 ]
 
-export function openDb(file) {
+/** What must never get less when a file is brought up to date. A table that a version didn't have yet counts as empty. */
+function recordOf(db) {
+  const n = (from, what = 'count(*)') => { try { return db.prepare(`select ${what} n from ${from}`).get().n ?? 0 } catch { return 0 } }
+  return { sessions: n('sessions'), 'seconds of study': n('sessions', 'sum(focus_s)'), ratings: n('session_topics where rating is not null'), tries: n('attempts'), tests: n('tests'), topics: n('topics'), 'books and playlists': n('goals') }
+}
+
+/** The copies made before an update that are kept, the latest ones. */
+const UPDATE_COPIES_KEPT = 5
+
+/**
+ * Every step a data file has missed, in order, however many versions it is behind. A copy goes into the folder `keep` first. It is all or nothing: if a step
+ * fails, or something of the record were missing afterwards, the file stays as it was. `steps` is only another list in the tests.
+ */
+export function bringUpToDate(db, { keep = null, steps = MIGRATIONS, upTo = steps.length } = {}) {
+  const from = db.prepare('pragma user_version').get().user_version, copy = keep && from > 0 && from < upTo ? join(keep, `before-update-${new Date().toISOString().replace(/[:.]/g, '-')}.db`) : null
+  if (from > steps.length) throw new Error('Your data was written by a newer version of Cosmo. Update the app to open it.')
+  if (from >= upTo) return
+  if (copy) try { copyTo(db, copy) } catch (e) { throw new Error(`Cosmo couldn’t keep a copy of your data before the update, so it changed nothing (${e.message}).`, { cause: e }) }
+  const before = recordOf(db)
+  try {
+    transaction(db, () => {
+      for (let v = from; v < upTo; v++) { db.exec(steps[v]); if (v === 0) seedSyllabus(db) }
+      if (db.prepare('pragma foreign_key_check').all().length) throw new Error('something in it leads nowhere')
+      const after = recordOf(db), less = Object.keys(before).filter(k => after[k] < before[k])
+      if (less.length) throw new Error(`fewer ${less.join(' and ')} than before`)
+      db.exec(`pragma user_version = ${upTo}`)
+    })
+  } catch (e) { throw new Error(`Your data could not be brought up to date (${e.message}). It is as it was before.${copy ? ` There is a copy too: ${copy}` : ''}`, { cause: e }) }
+  if (copy) for (const f of readdirSync(keep).filter(f => /^before-update-.+\.db$/.test(f)).sort().slice(0, -UPDATE_COPIES_KEPT)) rmSync(join(keep, f), { force: true })
+}
+
+/** Opens a data file, and brings one of an older Cosmo up to date: see bringUpToDate. */
+export function openDb(file, more = {}) {
   if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true })
   const db = new DatabaseSync(file)
-  db.exec('pragma foreign_keys = off; pragma journal_mode = wal; pragma synchronous = full; pragma busy_timeout = 3000') // off while tables are rebuilt
-  const at = db.prepare('pragma user_version').get().user_version
-  if (at > MIGRATIONS.length) throw new Error(`${file} was written by a newer version of Cosmo. Update the app to open it.`)
-  for (let v = at; v < MIGRATIONS.length; v++) {
-    transaction(db, () => {
-      db.exec(MIGRATIONS[v])
-      if (v === 0) seedSyllabus(db)
-      if (db.prepare('pragma foreign_key_check').all().length) throw new Error(`${file} could not be upgraded. It is unchanged.`)
-      db.exec(`pragma user_version = ${v + 1}`)
-    })
-  }
-  db.exec('pragma foreign_keys = on')
+  try {
+    db.exec('pragma foreign_keys = off; pragma journal_mode = wal; pragma synchronous = full; pragma busy_timeout = 3000') // off while tables are rebuilt
+    bringUpToDate(db, more)
+    db.exec('pragma foreign_keys = on')
+  } catch (e) { db.close(); throw e }
   return db
 }
 

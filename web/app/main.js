@@ -1,6 +1,6 @@
 // The frame every screen sits in: the bar on top, and which screen is open.
-import { api, classes, clock, html, inApp, render, useData, useEffect, useRoute } from './lib.js'
-import { Empty, Icon, Overlays, failed } from './ui.js'
+import { api, classes, clock, html, inApp, refresh, render, useData, useEffect, useRoute, useState } from './lib.js'
+import { Empty, Icon, Overlays, failed, toast } from './ui.js'
 import { setLook } from './theme.js'
 import { follow, useTimer } from './timer-client.js'
 import { Player } from './player.js'
@@ -23,14 +23,22 @@ function Clock() {
   return html`<a class=${classes('running', (paused || state.phase === 'break') && 'calm')} href="#/" aria-label=${`${what}, ${clock(Math.abs(left))}`}><small>${what}</small>${left < 0 ? '+' : ''}${clock(Math.abs(left))}</a>`
 }
 
+/** The time left in a mixed test, while you look at something else. A few seconds after the end the program has closed it, see server/mixed.mjs. */
+function TestClock({ id, ends }) {
+  const [now, tick] = useState(Date.now()), over = now > ends + 4000
+  useEffect(() => { const t = setInterval(() => tick(Date.now()), 500); return () => clearInterval(t) }, [])
+  useEffect(() => { if (over) { toast('Your test is over. How it went is under Mixed test.'); refresh() } }, [over])
+  return html`<a class="running" href=${`#/practice/test/${id}`} aria-label=${`Mixed test, ${clock(Math.max(0, ends - now))} left`}><small>Test</small>${clock(Math.max(0, ends - now))}</a>`
+}
+
 function Bar() {
-  const [at = ''] = useRoute(), { data, error } = useData('/today')
+  const [at = '', kind, id] = useRoute(), { data, error } = useData('/today'), test = data?.test
   useEffect(() => { if (data) { setLook({ theme: data.settings.theme, scene: data.colour }); follow(data.timer, data.settings) } }, [data])
   const tab = (path, names, text) => html`<a href=${`#/${path}`} aria-current=${names.includes(at) ? 'page' : null}>${text}</a>`
   return html`<div class="bar">
     <a class="brand" href="#/"><img src="/app/icon.svg" alt="" /><span>Cosmo</span></a>
     <nav aria-label="Main">${tab('', [''], 'Today')}${tab('practice', ['practice'], 'Practice')}${tab('syllabus', ['syllabus'], 'Syllabus')}${tab('stats', ['stats', 'goal', 'edit'], 'Stats')}</nav>
-    <div class="side">${at !== '' && html`<${Clock} />`}<a class="btn quiet only-icon" href="#/settings" title="Settings" aria-label="Settings" aria-current=${at === 'settings' ? 'page' : null}><${Icon} name="gear" /></a></div>
+    <div class="side">${test && !(at === 'practice' && kind === 'test' && Number(id) === test.id) && html`<${TestClock} ...${test} />`}${at !== '' && html`<${Clock} />`}<a class="btn quiet only-icon" href="#/settings" title="Settings" aria-label="Settings" aria-current=${at === 'settings' ? 'page' : null}><${Icon} name="gear" /></a></div>
   </div>${error && html`<p class="lost" role="alert">${error.message}</p>`}`
 }
 

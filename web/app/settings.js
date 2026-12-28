@@ -79,6 +79,8 @@ export function Settings() {
     <${Section} title="Looks"><div class="field"><span class="label">Theme</span><${Choice} label="Theme" value=${v.theme} onChange=${theme => save({ theme })} options=${[['auto', 'Like my system'], ['light', 'Light'], ['dark', 'Dark']]} /></div>
       <div class="row"><${Button} icon="gear" onClick=${() => openForestSettings()}>Forest and heatmap…<//></div><p class="hint">Scenery, weather, what plants a tree, heatmap colours, layout. Cosmo’s own colours follow the scenery.</p>
     <//>
+    ${files?.app && html`<${Section} title="Updates"><${Switch} value=${v.updates} onChange=${updates => save({ updates })}>Install new versions by themselves<//>
+      <p class="hint">Cosmo asks GitHub a few times a day whether there is one, and fetches it. It installs when you close Cosmo, and your data stays.</p><//>`}
     <${Section} title="Your data" text=${files && (files.file ? 'In plain files on this computer, and nowhere else.' : 'This is a demo. Nothing you do here is kept.')}><${Data} /><//>
     <details class="more"><summary>Advanced</summary><div class="stack">
     <${Section} title="Reviews" text="Dated by FSRS, the model Anki uses, fitted to how you rate.">

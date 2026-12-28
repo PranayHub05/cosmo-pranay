@@ -6,7 +6,9 @@ How to install it, what every screen does, where your data is, and how to work o
 
 Cosmo is an app for Windows 10 and 11. **[Download it](https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo-Setup.exe)** and double-click it: it needs no administrator,
 opens Cosmo, and puts it in the start menu. Windows doesn't know Cosmo yet and will warn you: choose **More info**, then **Run anyway**.
-A newer installer goes over the old one. Your data stays, also when you uninstall Cosmo.
+From version 1.1 on Cosmo updates itself: it fetches a newer version in the background, says so on Today, and installs it when you close it, but never while a block or a test
+is running. Settings has a switch for that.
+A newer installer goes over the old one just as well, however many versions lie between. Your data stays, also when you uninstall Cosmo.
 
 **To propose a change:** press **Fork** on GitHub to get your own copy, let your Claude make the change there, and open a pull request. It reads [AGENTS.md](AGENTS.md)
 by itself, with all it has to know. Before the next change press **Sync fork**.
@@ -33,7 +35,7 @@ Everything daily is on one screen, **Today**.
    - **Lecture**: a playlist, with how long to watch today. It asks which topic the lecture is about, and the time counts for that topic. The video
      plays below the timer.
    - **Book**: with the pages for today. It asks for the topic too.
-   - **PYQs**: choose a topic.
+   - **PYQs**: those you tried before that are due to be solved again, or a topic you choose.
 2. A block is 90 minutes, then there is a 5 minute break. **Stop** when you are done, and say how it went. After a lecture: whether you
    made notes. After notes: how well they came back, from 1 to 10. After questions: how many you solved, and how many were right.
    After a book: the pages.
@@ -80,7 +82,7 @@ One session is about one topic and one of its parts.
 | `a` or `/` | add a task: then `1`–`4` for its kind | |
 | `l` | start a lecture that is in no playlist | |
 | `1`–`9`, `0` | rate a review, `0` is 10 | |
-| `a`–`d`, `Enter`, `←` `→` | in Practice: choose, check and go on, move | |
+| `a`–`d`, `Enter`, `←` `→` | in Practice and in a test: choose, check and go on, move | |
 | `Space` | | pause, go on: the video too |
 | `d` | | note a distraction |
 | `+` `−` | | five minutes more or less |
@@ -94,11 +96,37 @@ GATE questions from 1987 to 2026, by subject and topic, one at a time: 3,795 of 
 Choose the options (`a` to `d`, or a number to type), press Enter to check, and Enter again for the next. The clock only counts up.
 402 of them have no answer to check, nearly all written questions from before 2003. Solve those on paper, look at how they are solved,
 and mark yourself: Solved or Failed.
-Sort them by year or difficulty, or show only those you failed or never tried. The last try decides whether a question counts as solved.
+Sort them by year or difficulty, or show only those you never tried. **Incorrect** lists what you got wrong and haven't solved since: the latest mistake first, with
+the day each one comes back. The last try decides whether a question counts as solved.
 
 Practising counts as study: a sitting on a topic is a session, with its time, how many you solved and how many were right. So it shows in
 your hours, in the topic's PYQs, and in Stats. While the focus clock runs on PYQs, the time is the clock's and only the results are added.
-Beside each subject and topic stands how many you solved / failed. A topic also says how much was right, and when you last practised it.
+Beside each subject and topic stands how many you solved / got wrong. A topic also says how much was right, and when you last practised it.
+
+### Questions come back
+
+Every question you try comes back, on the day the model behind your [reviews](#reviews) works out. Today then says “12 to solve again”, for example: a click starts the
+clock and opens the first one.
+
+| Your try | It comes back, if you solve it each time |
+|---|---|
+| wrong | the next day, the day after, then in about 1 week, 6 weeks and 6 months |
+| right, but slower than the exam allows | in about 5 days, 4 weeks and 3 months |
+| right within the exam's time, 1 min 48 s for each mark | in about 2 months, then 8 |
+
+They get up to a fifth of the time you usually study in a day, the wrong ones first. What doesn't fit moves on to the next day. So after a day off, or a month, you find
+one day's worth and not a pile. The preparation score still counts only your first try at a question.
+
+### Mixed test
+
+The section at the left of Practice has **PYQs** and **Mixed test**; its button slides it open and shut. For a test, tick the subjects, and set how many questions (up to 100)
+and how much time. Each subject gets about the share it has in the exam, with new questions first. The written ones stay out, as they have no answer to check.
+
+Go back and forth and change your answers as you like: nothing says what is right, or where a question is from, before the end. Each answer is saved at once. The time runs on when
+you do something else or close Cosmo, as in the exam, and when it is up the test is over. Then you see how many were right, and can go through all of them. Its time counts
+as study, what you got wrong comes back like any other question, and what you left out counts as not tried. Every test is kept.
+
+### Where they are from
 
 **Get the questions** on the Practice page brings them in, once. They are [GATE Overflow](https://gateoverflow.in)'s, so Cosmo doesn't come with them: it downloads
 the three topic-wise books they give away (46 MB, the edition for GATE CSE 2027), cuts the questions out on your computer, and deletes the books. That takes
@@ -199,13 +227,16 @@ It is in plain files on your computer. There is no account, and nobody else gets
 Settings → **Your data** opens these places and lets you choose another folder for the copies, such as OneDrive or a USB stick. If that folder can't be written to one day,
 the copies go to `AppData\Roaming\Cosmo\backups` until it can.
 
-**Import** takes one of the daily copies or a file from **Export everything**. Everything in Cosmo gives way to it, so you can go back to any of those days, or move to
+**Import** takes one of the daily copies or a file from **Export everything**, also from an older Cosmo. Everything in Cosmo gives way to it, so you can go back to any of those days, or move to
 another computer. What was there before is kept beside the daily copies, as `before-import-…`. The `.db` files are ordinary [SQLite](https://sqlite.org) databases that other programs
 can open, and an exported file is JSON.
 
 If something goes wrong, `cosmo.log` in the first folder says what.
 
-Cosmo goes online only to read a playlist you add and to play its videos (YouTube), to get the questions (GitHub, where GATE Overflow keeps its books), and for live weather
+Before a new version changes the data file, Cosmo puts a copy of it in `AppData\Roaming\Cosmo\backups`, as `before-update-…`. The change goes through completely, or the file stays as it was.
+
+Cosmo goes online only to read a playlist you add and to play its videos (YouTube), to get the questions (GitHub, where GATE Overflow keeps its books), to look for a newer version of
+itself a few times a day (GitHub), and for live weather
 if you switch that on (MET Norway, with OpenStreetMap to find your city). The player is YouTube's own, so YouTube sees what you watch, as on its own site. It is loaded
 when you start a playlist, not before.
 
@@ -216,10 +247,12 @@ Then type the playlist's length by hand, or enter a free YouTube Data API key in
 
 1. Try every change on this computer first. `npm run demo` opens Cosmo in the browser with made-up data.
 2. When it is as it should be: `npm test`, then `npm run app:try` for the app itself.
-3. Give it a number with `npm version 1.1.0 --no-git-tag-version`, write in `CHANGELOG.md` what is new, and put the number on the website (`site/index.html`).
-   A test checks that all three agree.
-4. Commit, and push the tag, `v1.1.0`. GitHub tries the installer out and puts it up for download, with that part of the changelog as its text.
-5. Once it is there, push `main`. The website follows by itself.
+3. Give it a number with `npm version 1.1.0 --no-git-tag-version`. In `CHANGELOG.md`, **Unreleased** becomes that number with the date, and an empty Unreleased begins above it.
+   Put the number on the website too (`site/index.html`), and run `node tools/sample.mjs`: it leaves a data file of this version for all later ones to be tested with.
+   Tests check that nothing of this was forgotten.
+4. Commit, and push the tag, `v1.1.0`. GitHub installs it over the versions that were released, lets Cosmo update itself, and only then puts it up for download, with that part of the
+   changelog as its text. From then on it reaches everyone who has Cosmo, by itself.
+5. Once it is there, push `main`. The website follows.
 
 ## Where things are
 
@@ -227,9 +260,11 @@ Then type the playlist's length by hand, or enter a free YouTube Data API key in
     server/main.mjs       starts the program: the data file, its copies, and the screens
     server/today.mjs      what Today shows: your list, and what is scheduled
     server/calendar.mjs   which day each review falls on
-    server/practice.mjs   the question bank, and what became of each question
+    server/practice.mjs   the question bank, what became of each question, and when it comes back
+    server/mixed.mjs      mixed tests: which questions, the time, and what came of them
     server/books.mjs      gets GATE Overflow's books; pyq/ cuts the questions out of them, and its topics.mjs says which topic each section belongs to
     server/copies.mjs     the daily copies, and the way back to one
+    server/version.mjs    what there is to say about versions; desktop/update.mjs fetches and installs them
     server/score.mjs      the preparation score
     server/stats.mjs      everything measured on the Stats page
     server/habits.mjs     regularity, consistency and focus rate, which no page shows at the moment
@@ -240,10 +275,10 @@ Then type the playlist's length by hand, or enter a free YouTube Data API key in
     server/timer.mjs      the clock: blocks, breaks, pauses, and following a video
     server/               also planning, playlists, the demo and the API
     server/forest/        what the forest shows, worked out from your study
-    web/app/              the screens: today.js with schedule.js and add.js, focus.js, session.js, practice.js, syllabus.js, stats.js, settings.js; signs.js has the subjects' icons
+    web/app/              the screens: today.js with schedule.js and add.js, focus.js, session.js, practice.js with mixed.js, syllabus.js, stats.js, settings.js; signs.js has the subjects' icons
     web/app/player.js     the video below the timer; watching.js tells from its progress bar what was really watched
     web/forest/           Memory Forest's renderer, unchanged
-    tools/icon.mjs        draws the app's icon; try-installer.ps1 installs, updates and removes Cosmo on GitHub's computers
+    tools/icon.mjs        draws the app's icon; try-installer.ps1 installs, updates and removes Cosmo on GitHub's computers; sample.mjs makes the data files in test/data
     site/                 the page with the download, https://cosmo-gate.vercel.app; vercel.json says how Vercel serves it
     docs/                 the pictures in the README
     AGENTS.md             the rules for changing Cosmo, for people and their AI agents

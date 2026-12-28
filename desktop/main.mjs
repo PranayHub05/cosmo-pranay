@@ -4,6 +4,7 @@ import { app, BrowserWindow, Menu, dialog, nativeTheme, screen, session, shell, 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createUpdates } from './update.mjs'
 
 const here = path => fileURLToPath(new URL(path, import.meta.url)), ELSEWHERE = process.env.COSMO_DATA
 /** Only the Cosmo somebody installed works on their data. One started from the source, built to try something out (npm run app:try) or sent
@@ -12,12 +13,16 @@ const INSTALLED = app.isPackaged && app.getName() === 'Cosmo' && !ELSEWHERE
 const DATA = ELSEWHERE || (app.isPackaged ? app.getPath('userData') : here('../data')), PORT = INSTALLED ? 4747 : 4830
 const FILES = { data: DATA, copies: INSTALLED ? join(app.getPath('documents'), 'Cosmo backups') : join(DATA, 'backups'), bank: app.isPackaged || ELSEWHERE ? join(DATA, 'questions.db') : here('../pyq/questions.db') }
 const PLACE = join(DATA, 'window.json'), ICON = here('icon.ico')
+/** Only the installed Cosmo updates itself, and one that was built to try exactly that out. */
+const UPDATES = INSTALLED || (app.isPackaged && Boolean(process.env.COSMO_UPDATES))
 
 mkdirSync(DATA, { recursive: true })
 app.setPath('userData', DATA); app.setPath('sessionData', join(DATA, 'browser')) // what the browser engine keeps for itself has a folder of its own
 app.setAppUserModelId(INSTALLED ? 'io.github.dan-gsh.cosmo' : 'io.github.dan-gsh.cosmo.try') // Windows shows notifications only under the name the installer gave the shortcut
 
 let window = null, program = null, url = null, closing = false, stopped = []
+/** Newer versions, and whether Cosmo opens again once it has closed. It isn't the time to install any while a block or a test is running, or when Windows itself is shutting down. */
+let updates = null, again = false, busy = false, ending = false, late = null
 
 // ---- the program
 
@@ -30,12 +35,17 @@ function run() {
     else if (m.theme) nativeTheme.themeSource = m.theme === 'auto' ? 'system' : m.theme // the title bar is Windows' own, and goes with the rest
     else if (m.open) /\.db$/.test(m.open) ? shell.showItemInFolder(m.open) : shell.openPath(m.open)
     else if (m.link) outside(m.link)
+    else if (m.updates !== undefined) updates?.want(m.updates)
+    else if (m.restart) { again = true; window?.close() }
+    else if (m.busy !== undefined) busy = m.busy
     else if (m.front) front()
     else if (m.choose) answer(m, { title: 'Where should the daily copies go?', buttonLabel: 'Put them here', defaultPath: m.choose, properties: ['openDirectory', 'createDirectory'] }, files => files[0])
     else if (m.pick) answer(m, { title: 'GATE Overflow’s three books', buttonLabel: 'Read them', filters: [{ name: 'PDF', extensions: ['pdf'] }], properties: ['openFile', 'multiSelections'] }, files => files)
   })
   program.on('exit', () => {
-    if (closing) return app.exit(0)
+    clearTimeout(late)
+    // The data file is closed now. A version that is ready is installed after this; if that doesn't even begin, Cosmo closes all the same.
+    if (closing) return !ending && !busy && updates?.install(again) ? setTimeout(() => app.exit(0), 5000) : leave()
     stopped = [...stopped.filter(t => Date.now() - t < 60_000), Date.now()]
     if (stopped.length > 3) return giveUp(`It stopped several times in a row. ${join(DATA, 'cosmo.log')} says why. Your data is in cosmo.db beside it.`)
     run()
@@ -48,8 +58,9 @@ function giveUp(why) { closing = true; dialog.showErrorBox('Cosmo can’t go on'
 function close() {
   closing = true
   setTimeout(() => program.postMessage({ close: true }), 300)
-  setTimeout(() => app.exit(0), 5000)
+  late = setTimeout(leave, 5000)
 }
+function leave() { if (again) app.relaunch(); app.exit(0) }
 
 // ---- the window
 
@@ -90,6 +101,7 @@ function open() {
   window.setMenuBarVisibility(false)
   window.once('ready-to-show', () => (big ? window.maximize() : window.show()))
   window.on('close', () => { try { writeFileSync(PLACE, JSON.stringify({ ...window.getNormalBounds(), big: window.isMaximized() })) } catch { /* it opens where it did before */ } })
+  for (const end of ['query-session-end', 'session-end']) window.on(end, () => { ending = true })
   const page = window.webContents
   page.setWindowOpenHandler(newWindow); menuFor(page)
   page.on('did-create-window', small => { small.setMenuBarVisibility(false); small.setContentSize(CLOCK.width, CLOCK.height); small.webContents.setWindowOpenHandler(() => ({ action: 'deny' })) })
@@ -108,13 +120,14 @@ const KEYS = [{ role: 'zoomIn' }, { role: 'zoomIn', accelerator: 'CommandOrContr
 
 if (!app.requestSingleInstanceLock()) app.exit(0) // it is open already
 else {
-  app.on('second-instance', () => (closing ? app.relaunch() : front()))
+  app.on('second-instance', () => (closing ? again = true : front()))
   app.on('window-all-closed', close)
   // Not awaited here: Electron is only ready once this file has been read to its end.
   app.whenReady().then(() => {
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Cosmo', submenu: KEYS }]))
     session.defaultSession.setPermissionRequestHandler((_, what, say) => say(MAY.has(what)))
     session.defaultSession.setPermissionCheckHandler((_, what) => MAY.has(what))
+    if (UPDATES) updates = createUpdates({ tell: update => program.postMessage({ update }), log: text => program.postMessage({ log: text }) })
     run()
   })
 }

@@ -20,6 +20,7 @@ function keepLog(data) {
 const ask = what => new Promise(done => { waiting.set(++asked, done); window.postMessage({ ...what, n: asked }) })
 const desk = {
   open: path => window.postMessage({ open: path }), link: url => window.postMessage({ link: url }), theme: theme => window.postMessage({ theme }), front: () => window.postMessage({ front: true }),
+  updates: on => window.postMessage({ updates: on }), restart: () => window.postMessage({ restart: true }),
   choose: from => ask({ choose: from }), pick: () => ask({ pick: true }),
 }
 
@@ -27,5 +28,7 @@ window.on('message', async ({ data: m }) => {
   if (m.start) {
     keepLog(m.start.data)
     try { cosmo = await start({ ...m.start, desk }); window.postMessage({ ready: cosmo.url }) } catch (e) { console.error('Could not start:', e); window.postMessage({ failed: e.message }) }
-  } else if (m.n) { waiting.get(m.n)?.(m.answer); waiting.delete(m.n) } else if (m.close) { await cosmo?.close(); process.exit(0) }
+  } else if (m.log) console.warn(m.log)
+  else if (m.update !== undefined) cosmo?.update(m.update)
+  else if (m.n) { waiting.get(m.n)?.(m.answer); waiting.delete(m.n) } else if (m.close) { window.postMessage({ busy: cosmo?.busy ?? false }); await cosmo?.close(); process.exit(0) }
 })

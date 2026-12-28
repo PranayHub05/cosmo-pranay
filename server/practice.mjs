@@ -1,13 +1,28 @@
 // Practice: the question bank, and what became of each question. The bank (questions.db) is a file of its own that
-// books.mjs makes from the books; every try at a question is in your data file, and counts as study on its topic.
+// books.mjs makes from the books; every try at a question is in your data file, and counts as study on its topic. Whatever you tried
+// comes back one day, like the notes do.
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { need } from './errors.mjs'
+import { DEFAULT_CUTS, describe } from './memory.mjs'
+import { turns } from './calendar.mjs'
+import { addDays } from './days.mjs'
 
 /** Tries at one topic with less than this between them are one sitting, and so one session. */
 const SITTING = 30 * 60_000
 /** A question left open longer than this was left lying: no more of it counts as study. */
 const LONGEST = 30 * 60
+
+/** Questions that come back get up to this share of a usual day, so that notes, lectures and new questions keep theirs. */
+const SHARE = 0.2
+/** Seconds one of them takes, until enough of yours were timed: counted as if it were this many of them. */
+const USUAL_REPEAT = 120, ASSUMED = 10, TIMED = 50
+/** Even on a short day it is this many. */
+const LEAST = 3
+/** The exam has three hours for its hundred marks: so many seconds for each. */
+const A_MARK = 108
+/** What a try says about your memory, as a rating of notes would: not solved, solved but slowly, solved in the time the exam gives. */
+const WRONG = 1, SLOW = 7, QUICK = 10
 
 /** Since then every GATE CS paper is built alike: 10 questions of aptitude and 55 of computer science. The first 5 and the first 25 of them carry one mark, the others two. */
 const ALIKE_SINCE = 2014
@@ -62,11 +77,40 @@ export function createPractice({ store, bank, timer = { current: () => null } })
     }).filter(t => t.total) }
   }
 
+  let known = { key: null, list: [] }
+  /**
+   * Every question you have tried, and the day it comes back: worked out from its tries with the memory model of your notes, so what you got wrong is
+   * back the next day and what was easy after months. Nothing piles up. What doesn't fit into a day moves on to the next, the wrong ones first.
+   */
+  function returning() {
+    const today = store.today(), s = store.settings(), { usual } = store.room(), tried = db.prepare('select count(*), max(id), max(at), total(question) from attempts').get()
+    const key = JSON.stringify([today, tried, bank?.size, usual, s.retention, s.studyDays, store.read('fit')?.at])
+    if (known.key === key) return known.list
+    const tries = Map.groupBy(db.prepare('select question, at, day, seconds, correct from attempts order by at, id').all(), t => t.question), model = store.model(), now = store.now()
+    const list = [...tries].filter(([id]) => bank?.question(id)).map(([id, all]) => {
+      const allowed = (knownMarks(bank.question(id)) ?? 1.5) * A_MARK, last = all.at(-1), first = all[0].day
+      const { due, recall } = describe(model, all.map(t => ({ at: t.at, day: t.day, rating: !t.correct ? WRONG : t.seconds <= allowed ? QUICK : SLOW })), { now, today, retention: s.retention, cuts: DEFAULT_CUTS })
+      return { id, topic: bank.question(id).topic, due: last.correct ? due : addDays(last.day, 1), wrong: !last.correct, rank: recall - (last.correct ? 0 : 1), again: last.day === today && first < today }
+    })
+    // Up to yesterday, so that a day keeps its measure while you work through it.
+    const repeats = db.prepare('select a.seconds from attempts a where a.day < ? and exists (select 1 from attempts b where b.question = a.question and b.day < a.day) order by a.at desc limit ?').all(today, TIMED).map(r => Math.min(r.seconds, LONGEST))
+    const each = (ASSUMED * USUAL_REPEAT + repeats.reduce((a, b) => a + b, 0)) / (ASSUMED + repeats.length), room = Math.max(LEAST, Math.round(usual * SHARE / each))
+    const day = turns(list, { today, studyDays: s.studyDays, room, done: list.filter(q => q.again).length, recall: q => q.rank })
+    known = { key, list: list.map(q => ({ ...q, day: day.get(q.id), each })) }
+    return known.list
+  }
+
+  /** Those of today, the wrong ones first. */
+  function again() {
+    const today = store.today(), list = returning().filter(q => q.day === today).sort((a, b) => a.rank - b.rank), about = new Map(topics().map(t => [t.bank, t]))
+    return { questions: list.map(q => ({ id: q.id, wrong: q.wrong, topic_id: about.get(q.topic)?.id ?? null, topic: about.get(q.topic)?.title ?? q.topic, short: about.get(q.topic)?.short ?? null })), wrong: list.filter(q => q.wrong).length, seconds: Math.round(list.length * (list[0]?.each ?? 0)) }
+  }
+
   function topic(id) {
     const t = topics().find(t => t.id === id)
     need(t, 'That topic no longer exists.', 404)
-    const last = new Map(db.prepare(`${TRIES} where question in (select value from json_each(?)) group by question`).all(JSON.stringify((bank?.about(t.bank) ?? []).map(q => q.id))).map(x => [x.question, x])), { bank: name, ...rest } = t
-    return { ...rest, today: store.today(), questions: (bank?.about(name) ?? []).map(({ answer, solution, topic, options, ...q }) => { const x = last.get(q.id); return { ...q, state: state(x), tries: x?.tries ?? 0, seconds: x?.seconds ?? null, day: x?.day ?? null } }) }
+    const last = new Map(db.prepare(`${TRIES} where question in (select value from json_each(?)) group by question`).all(JSON.stringify((bank?.about(t.bank) ?? []).map(q => q.id))).map(x => [x.question, x])), { bank: name, ...rest } = t, back = new Map(returning().map(q => [q.id, q.day]))
+    return { ...rest, today: store.today(), questions: (bank?.about(name) ?? []).map(({ answer, solution, topic, options, ...q }) => { const x = last.get(q.id); return { ...q, state: state(x), tries: x?.tries ?? 0, seconds: x?.seconds ?? null, day: x?.day ?? null, back: back.get(q.id) ?? null } }) }
   }
 
   const find = id => { const q = bank?.question(id); need(q, 'That question is not in the bank.', 404); return q }
@@ -106,7 +150,7 @@ export function createPractice({ store, bank, timer = { current: () => null } })
   }
 
   return {
-    overview, topic, question, attempt, count, worth, picture: (id, part) => bank?.picture(id, part) ?? null,
+    overview, topic, question, attempt, count, worth, again, counted, picture: (id, part) => bank?.picture(id, part) ?? null,
     get bank() { return bank },
     /** Another bank from now on, or none. */
     use(next) { bank?.close?.(); bank = next },

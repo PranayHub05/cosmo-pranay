@@ -1,7 +1,7 @@
 {
   "name": "cosmo",
   "productName": "Cosmo",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Study tracker for GATE Computer Science: a long-focus clock, FSRS reviews, previous-year questions, and a forest that grows as you study.",
@@ -24,6 +24,11 @@
   "build": {
     "appId": "io.github.dan-gsh.cosmo",
     "copyright": "Copyright (C) 2026 dan-gsh",
+    "publish": {
+      "provider": "github",
+      "owner": "dan-gsh",
+      "repo": "cosmo"
+    },
     "directories": {
       "output": "dist",
       "buildResources": "desktop"
@@ -65,6 +70,7 @@
     "@fontsource-variable/atkinson-hyperlegible-mono": "6.0.0",
     "@fontsource-variable/atkinson-hyperlegible-next": "6.0.0",
     "@open-spaced-repetition/binding": "0.6.3",
+    "electron-updater": "6.8.11",
     "htm": "3.1.1",
     "mupdf": "1.28.6",
     "preact": "11.3.0",

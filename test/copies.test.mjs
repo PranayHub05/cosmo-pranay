@@ -9,6 +9,7 @@ import { MIGRATIONS, openDb } from '../server/db.mjs'
 import { createStore } from '../server/store.mjs'
 import { createCopies, readCopy } from '../server/copies.mjs'
 import { start } from '../server/main.mjs'
+import about from '../package.json' with { type: 'json' }
 
 /** Folders on people's computers have such names. */
 const root = mkdtempSync(join(tmpdir(), 'cosmo test Zoë देव ')), at = (d, h = 10) => new Date(2026, 11, d, h).getTime(), opened = []
@@ -77,7 +78,7 @@ test('a copy from the first version of Cosmo still goes in', () => {
 let port = 47_470
 /** The program as the app starts it, with what the app would do written down. */
 async function run(dir, over = {}) {
-  const asked = [], desk = { open: p => { asked.push(['open', p]) }, choose: async from => { asked.push(['choose', from]); return over.chosen ?? null }, pick: async () => null, link: l => { asked.push(['link', l]) }, theme: () => {}, front: () => { asked.push(['front']) } }
+  const asked = [], desk = { open: p => { asked.push(['open', p]) }, choose: async from => { asked.push(['choose', from]); return over.chosen ?? null }, pick: async () => null, updates() {}, restart() {}, link: l => { asked.push(['link', l]) }, theme: () => {}, front: () => { asked.push(['front']) } }
   const cosmo = await start({ data: join(dir, 'data'), bank: join(dir, 'data', 'questions.db'), copies: join(dir, 'Cosmo backups'), port: port += 20, desk }); opened.push(cosmo)
   const send = async (method, path, body = {}, type = 'application/json') => { const r = await fetch(`${cosmo.url}api${path}`, { method, ...(method === 'POST' && { headers: { 'content-type': type }, body: type === 'application/json' ? JSON.stringify(body) : body }) }); return { status: r.status, body: await r.json() } }
   return { cosmo, asked, send, close: async () => { opened.splice(opened.indexOf(cosmo), 1); await cosmo.close() } }
@@ -85,7 +86,7 @@ async function run(dir, over = {}) {
 
 test('the program: where everything is, and back to how it was on another day', async () => {
   const dir = place(), one = await run(dir), today = (await one.send('GET', '/today')).body.today, folder = join(dir, 'Cosmo backups'), copy = join(folder, `cosmo-${today}.db`)
-  assert.deepEqual((await one.send('GET', '/data')).body, { version: '1.0.0', app: true, file: join(dir, 'data', 'cosmo.db'), folder, last: today, instead: null })
+  assert.deepEqual((await one.send('GET', '/data')).body, { version: about.version, app: true, file: join(dir, 'data', 'cosmo.db'), folder, last: today, instead: null })
   await one.send('POST', '/data/open', { what: 'copies' }); await one.send('POST', '/data/open', {}); await one.send('POST', '/data/copies'); await one.send('POST', '/open', { link: 'file:///C:/notes.pdf' }); await one.send('POST', '/front')
   assert.deepEqual(one.asked, [['open', folder], ['open', join(dir, 'data', 'cosmo.db')], ['choose', folder], ['link', 'file:///C:/notes.pdf'], ['front']])
   await one.send('POST', '/sessions', { started_at: Date.now() - 7_200_000, focus_s: 3600 })
@@ -121,4 +122,11 @@ test('another program on its port only means the next one', async () => {
 test('without the app nothing is opened for you, and a demo has no files', async () => {
   const dir = place(), cosmo = await start({ data: join(dir, 'data'), bank: join(dir, 'none.db'), port: port += 20 }), send = (method, path, body) => fetch(`${cosmo.url}api${path}`, { method, ...(body && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) }); opened.push(cosmo)
   assert.deepEqual([(await (await send('GET', '/data')).json()).app, (await send('POST', '/data/open', { what: 'data' })).status, (await send('POST', '/practice/books', { own: true })).status], [false, 409, 409])
+})
+
+test('while a block or a test runs it isn’t the time to install a newer version', async () => {
+  const dir = place(), { cosmo, send, close } = await run(dir); assert.equal(cosmo.busy, false)
+  await send('POST', '/timer', { action: 'start', kind: 'solve' }); assert.equal(cosmo.busy, true); await send('POST', '/timer', { action: 'pause' }); assert.equal(cosmo.busy, true, 'a pause is no end'); await send('POST', '/timer', { action: 'discard' }); assert.equal(cosmo.busy, false)
+  const db = new DatabaseSync(join(dir, 'data', 'cosmo.db')), put = at => db.prepare("insert into tests(at, day, limit_s, subjects) values (?, '2026-12-28', 600, '[1]')").run(at)
+  put(Date.now() - 300_000); assert.equal(cosmo.busy, true); db.exec('delete from tests'); put(Date.now() - 900_000); assert.equal(cosmo.busy, false, 'its time ran out while nobody looked'); db.close(); await close()
 })
