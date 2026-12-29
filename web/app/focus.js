@@ -3,7 +3,7 @@ import { api, classes, clock, duration, html, inApp, lastWords, number, render, 
 import { Button, Icon, attempt, failed, typing } from './ui.js'
 import { act, parked, timer } from './timer-client.js'
 import { Strip, sort, writing } from './session.js'
-import { TopicButton, begin } from './topic.js'
+import { PARTS, TopicButton, begin } from './topic.js'
 import { end, toggle } from './player.js'
 
 const patch = body => attempt('PATCH', '/settings', body)
@@ -21,7 +21,7 @@ export const pagesOf = m => `${m.title}, page${m.pages.length > 1 || m.pages[0][
 function Source({ part, goal, topic, here, again }) {
   const notes = topic?.link && html` · <a href=${topic.link} target="_blank" rel="noreferrer">Your notes</a>`, solve = part === 'solve' && html` · <a href=${topic?.questions ? `#/practice/${topic.subject_id}/${topic.id}` : !topic && again ? '#/practice/again' : '#/practice'}>Go to the questions</a>`
   if (part === 'review') { const read = (topic?.material ?? []).filter(m => m.pages.length).map(pagesOf); return html`<p class="faint">Notes${read.length ? ` and ${read.join('; ')}` : ''}${notes}</p>` }
-  if (!goal) return html`<p class="faint">${part === 'solve' ? 'PYQs' : 'Lecture'}${solve}${notes}</p>`
+  if (!goal) return html`<p class="faint">${PARTS[part]}${solve}${notes}</p>`
   const { kind, plan } = goal, far = kind === 'book' ? plan.nextAt && `from page ${plan.nextAt}` : kind === 'questions' ? `${number(plan.remaining)} left` : `${duration(plan.done)} of ${duration(goal.total)}`
   return html`<p class="faint"><a href=${`#/goal/${goal.id}`}>${goal.title}</a>${far && ` · ${far}`}${goal.url && !here && html` · <a href=${goal.url} target="_blank" rel="noreferrer">Open it</a>`}${solve}${notes}</p>`
 }

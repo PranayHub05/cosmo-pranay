@@ -1,5 +1,5 @@
 // The frame every screen sits in: the bar on top, and which screen is open.
-import { api, classes, clock, html, inApp, refresh, render, useData, useEffect, useRoute, useState } from './lib.js'
+import { api, classes, clock, html, inApp, refresh, render, useData, useEffect, useErrorBoundary, useRoute, useState } from './lib.js'
 import { Empty, Icon, Overlays, failed, toast } from './ui.js'
 import { setLook } from './theme.js'
 import { follow, useTimer } from './timer-client.js'
@@ -42,10 +42,17 @@ function Bar() {
   </div>${error && html`<p class="lost" role="alert">${error.message}</p>`}`
 }
 
+/** One screen. If it can't be drawn it says so itself, and the others are none the worse for it. */
+function Screen({ screen, at }) {
+  const [broken] = useErrorBoundary(e => console.error('This page could not be drawn:', e))
+  if (broken) return html`<${Empty} title="This page can’t be shown"><p>Nothing you entered is lost. Close Cosmo and open it again: often only a part of it is still from before an update.</p><p><a href="#/">Go to today</a></p><//>`
+  return html`<${screen} at=${at} />`
+}
+
 function Page({ forest }) {
   const [name = '', ...rest] = useRoute(), s = SCREENS[name]
   if (!s) return forest ? null : html`<${Empty} title="There is no such page"><p><a href="#/">Go to today</a></p><//>`
-  return Boolean(s.forest) === forest ? html`<${s.screen} key=${name === 'goal' ? `${name}${rest[0]}` : name} at=${rest} />` : null
+  return Boolean(s.forest) === forest ? html`<${Screen} key=${name === 'goal' ? `${name}${rest[0]}` : name} screen=${s.screen} at=${rest} />` : null
 }
 
 // A page may not open files. For a link to your notes on this computer the app does it.

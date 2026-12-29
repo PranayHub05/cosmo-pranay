@@ -39,13 +39,15 @@ Everything daily is on one screen, **Today**.
    - **PYQs**: those you tried before that are due to be solved again, or a topic you choose.
 2. A block is 90 minutes, then there is a 5 minute break. **Stop** when you are done, and say how it went. After a lecture: whether you
    made notes. After notes: how well they came back, from 1 to 10. After questions: how many you solved, and how many were right.
-   After a book: the pages.
+   After a book: the pages, and whether to review your notes on it tomorrow.
 
 A playlist or a book with a finish date gets its part of every day. The others share what is left of the day you aim for once the notes are
 done, each by the time it still takes. Notes never take more than half of it.
 
-**Add task** puts something else on today's list: choose playlist, notes, book or PYQs, then the topic it covers. New playlists (paste the YouTube
-link) and new books are made there as well. ▶ or its number starts it. **Lecture**, beside it, is for a lecture that is in no playlist.
+**Add task** puts something else on today's list: choose playlist, notes, book, PYQs or other, then the topic it covers. New playlists (paste the YouTube
+link) and new books are made there as well. ▶ or its number starts it.
+**Other** asks whether it is a lecture outside YouTube, such as a class. Then it counts as the topic's lecture time. Anything else you do for a topic only shows in
+the topic's history and in the log of that day: it is in no hours, not in Stats, and grows no tree.
 Did something without the clock? ✓ writes it down.
 
 ## Playlists play in Cosmo
@@ -65,14 +67,18 @@ next in line.
 Hours logged without the player count from the first video on, as do those of playlists typed in without a link. If YouTube doesn't let a video be
 played outside its own site, Cosmo says so, and you watch it there with the clock by hand.
 
-## Every topic has three parts
+## Every topic has four parts, each with its own time
 
-- **Lectures**: the hours you watched, from a playlist or anywhere else, and the hours with a book.
-- **Notes**: how well you remember them, when you last reviewed them, and when they are due.
-- **PYQs**: how many you solved, and how many were right.
+- **Lectures**: the hours you watched, from a playlist or anywhere else.
+- **Book**: the hours you read, and which pages.
+- **Notes**: the hours you reviewed them, how well you remember them, and when they are due.
+- **PYQs**: the hours you solved questions, one by one, with the clock or in a mixed test; how many, and how many were right.
+
+Every minute counts once. A question's time goes to its own topic, also in a mixed test, answered or not. The rest of a block goes to the topic the block is on. With
+mixed questions the rest, such as reading solutions, counts for your day but for no topic. Click a day in the forest's calendar to see where its time went.
 
 **Syllabus** lists the subjects, with a bar for each topic: as tall and as green as you remember it. A subject opens its own page: its topics,
-the colour of each, when you last reviewed it and when it is next. Click a topic for the rest: its lectures, notes and PYQs, how the memory of
+the colour of each, when you last reviewed it and when it is next. Click a topic for the rest: the time of each part, how the memory of
 it fades, your notes and a link to them, and a button to put any part on today's list.
 
 One session is about one topic and one of its parts.
@@ -80,8 +86,7 @@ One session is about one topic and one of its parts.
 | Key | On Today | While the clock runs |
 |---|---|---|
 | `1`–`9` | start that pick | |
-| `a` or `/` | add a task: then `1`–`4` for its kind | |
-| `l` | start a lecture that is in no playlist | |
+| `a` or `/` | add a task: then `1`–`5` for its kind | |
 | `1`–`9`, `0` | rate a review, `0` is 10 | |
 | `a`–`d`, `Enter`, `←` `→` | in Practice and in a test: choose, check and go on, move | |
 | `Space` | | pause, go on: the video too |
@@ -101,7 +106,8 @@ Sort them by year or difficulty, or show only those you never tried. **Incorrect
 the day each one comes back. The last try decides whether a question counts as solved.
 
 Practising counts as study: a sitting on a topic is a session, with its time, how many you solved and how many were right. So it shows in
-your hours, in the topic's PYQs, and in Stats. While the focus clock runs on PYQs, the time is the clock's and only the results are added.
+your hours, in the topic's PYQs, and in Stats. While the focus clock runs on PYQs, the time is the clock's and only the results are added. A question
+of another topic takes its own time along to that topic.
 Beside each subject and topic stands how many you solved / got wrong. A topic also says how much was right, and when you last practised it.
 
 ### Questions come back
@@ -125,7 +131,11 @@ and how much time. Each subject gets about the share it has in the exam, with ne
 
 Go back and forth and change your answers as you like: nothing says what is right, or where a question is from, before the end. Each answer is saved at once. The time runs on when
 you do something else or close Cosmo, as in the exam, and when it is up the test is over. Then you see how many were right, and can go through all of them. Its time counts
-as study, what you got wrong comes back like any other question, and what you left out counts as not tried. Every test is kept.
+as study, each question's for its own topic. What you got wrong comes back like any other question, and what you left out counts as not tried. Every test is kept, unless you give it up
+with **Cancel test**: then nothing of it counts.
+
+Only one thing is timed at once. If you start a test while a lecture, a book or notes are on the clock, that block is stopped and saved. After the test you start it again, and
+a playlist goes on at the same second.
 
 ### Where they are from
 
@@ -201,7 +211,7 @@ its **range**: the real value lies in it 19 times out of 20 (Wilson's interval).
 - **Notes**: how often you still remembered when a review came up, over time, by timing and by how settled the topic was; how likely you remember
   each topic today (FSRS); and *maturity*, the marks of the paper by how settled their topics are. *Late* is a quarter of the wait, and at least two days,
   past its date. *Mature* topics come back after three weeks or more; *exam-ready* ones have 5 PYQs solved and an even chance on a normal question as well.
-- **Hours**: lectures and books, notes, PYQs.
+- **Hours**: lectures, books, notes, PYQs.
 - **Playlists and books**: what is left, how much an hour and a week, and when it will be done: the likeliest day, and between which it falls 8 times in 10,
   going by your last 8 weeks.
 

@@ -40,7 +40,7 @@ for (const version of released) {
     const old = all(file), db = openDb(file, { keep }), store = createStore(db, { clock: () => NOW }), sum = (rows, k) => rows.reduce((n, r) => n + r[k], 0)
     try {
       const now = all(file).tables, was = old.tables
-      assert.deepEqual([now.sessions.length, sum(now.sessions, 'focus_s'), now.session_topics.map(r => r.rating), now.attempts.map(a => [a.question, a.correct, a.seconds])], [was.sessions.length, sum(was.sessions, 'focus_s'), was.session_topics.map(r => r.rating), was.attempts.map(a => [a.question, a.correct, a.seconds])])
+      assert.deepEqual([now.sessions.length, sum(now.sessions, 'focus_s'), now.session_topics.filter(r => r.seconds == null).map(r => r.rating), now.attempts.map(a => [a.question, a.correct, a.seconds])], [was.sessions.length, sum(was.sessions, 'focus_s'), was.session_topics.map(r => r.rating), was.attempts.map(a => [a.question, a.correct, a.seconds])])
       assert.deepEqual([now.topics.map(t => t.name), now.goals.map(g => g.title), now.marks.length, now.todos.length, now.watched.length], [was.topics.map(t => t.name), was.goals.map(g => g.title), was.marks.length, was.todos.length, was.watched.length])
       assert.deepEqual([store.settings().targetMinutes, store.settings().examDay, store.settings().theme, store.read('forest').environment], [210, '2028-02-06', 'dark', 'aurora'], 'what was set stays set')
       assert.equal(store.topics().find(t => t.title === 'Deadlock').lastRating, 9)
@@ -89,6 +89,18 @@ test('a step may change what it names, and nothing beside it', () => withFile(re
   assert.throws(() => open({ sql: "update settings set value = '{}' where key in ('app', 'forest')", changes: ['settings.forest'] }), /not as it was: settings\.app/)
   assert.throws(() => open({ sql: 'delete from sessions', changes: ['sessions', 'session_topics', 'watched', 'attempts'] }), /leads nowhere|fewer/, 'the record itself never gets less')
   const db = open({ sql, changes: ['marks.name', 'marks.icon'] }); assert.equal(db.prepare('select name from marks').get().name, 'x'); assert.equal(db.prepare('select count(*) n from temp.sqlite_master').get().n, 0, 'nothing is left lying about'); db.close()
+}))
+
+test('what was solved in a mixed test or block before topics had shares gets them now', () => withFile('1.2.2', ({ file, keep }) => {
+  const old = new DatabaseSync(file), at = old.prepare('select max(ended_at) n from sessions').get().n + 86_400_000, [a, b] = old.prepare('select id from topics order by id limit 2').all().map(t => t.id)
+  old.exec(`insert into sessions(id, kind, source, started_at, ended_at, day, focus_s, amount, correct, note, created_at) values (900, 'questions', 'timer', ${at}, ${at + 1_200_000}, '2026-12-13', 1200, 3, 2, 'Mixed test', ${at}), (901, 'questions', 'timer', ${at}, ${at + 60_000}, '2026-12-13', 60, 2, 2, '', ${at});
+    insert into tests(id, at, day, limit_s, subjects, ended_at, session_id) values (900, ${at}, '2026-12-13', 1200, '[1]', ${at + 1_200_000}, 900); insert into test_questions(test_id, position, question, answer, seconds) values (900, 1, 71, 'A', 300), (900, 2, 72, 'B', 200), (900, 3, 73, 'B', 100), (900, 4, 74, '', 400);
+    insert into attempts(question, topic_id, session_id, at, day, seconds, answer, correct) values (71, ${a}, 900, ${at}, '2026-12-13', 300, 'A', 1), (72, ${a}, 900, ${at}, '2026-12-13', 200, 'B', 0), (73, ${b}, 900, ${at}, '2026-12-13', 100, 'B', 1), (75, ${a}, 901, ${at}, '2026-12-13', 90, 'B', 1), (76, ${b}, 901, ${at}, '2026-12-13', 30, 'B', 1)`); old.close()
+  const db = openDb(file, { keep }), shares = id => db.prepare('select topic_id, seconds, amount, correct from session_topics where session_id = ? order by topic_id').all(id).map(r => Object.values(r))
+  try {
+    assert.deepEqual([shares(900), shares(901)], [[[a, 500, 2, 1], [b, 100, 1, 1]], [[a, 45, 1, 1], [b, 15, 1, 1]]], 'never more than the session has'); assert.deepEqual(db.prepare('select topic_id from test_questions where test_id = 900').all().map(r => r.topic_id), [a, a, b, null])
+    const store = createStore(db, { clock: () => at + 5e6 }); store.share(900); assert.deepEqual(shares(900), [[a, 500, 2, 1], [b, 100, 1, 1]], 'worked out again it is the same')
+  } finally { db.close() }
 }))
 
 test('without a copy nothing is changed', () => withFile(released[0], ({ dir, file }) => {

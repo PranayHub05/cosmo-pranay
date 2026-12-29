@@ -7,6 +7,32 @@ second number, corrections the third.
 
 ## [Unreleased]
 
+### Added
+
+- **Practice:** a button at the top left of a question leads back to all questions, when you are done solving.
+- **Mixed tests:** Cancel test gives a running test up. Nothing of it is kept, neither your answers nor the time.
+- **Topics** have four times now: lectures, book, notes and PYQs. Books have their own, and the time of notes and PYQs is shown too. Stats shows the four apart as well.
+- **Add task** has Other: anything else you do for a topic. If it is a lecture outside YouTube it counts as lecture time, otherwise it only shows in the topic’s history.
+- **A day’s sessions** say which topics the questions of a mixed test or block were on, and how long each took.
+
+### Changed
+
+- **Subjects:** each one’s icon has a soft colour of its own.
+- **A mixed test** stops a lecture, book or notes that run on the clock, and saves them. Go on with them after the test.
+- **After a book** Cosmo asks for the pages, and no longer for a rating. Only notes are rated from 1 to 10. Ratings you gave stay.
+
+### Removed
+
+- **The Lecture button** on Today, and its key `l`. A lecture from anywhere is under Add task, Other.
+
+### Fixed
+
+- **Mixed tests and mixed questions:** each topic gets the time and the results of its own questions. They went to no topic before. What you solved so far gets its time, too.
+- **PYQs with the clock on:** a question of another topic takes its time to that topic.
+- **Practice during a mixed test** no longer shortens the test’s time.
+- **Pages:** if one can’t be shown, it says so, and the others and the forest stay as they are.
+- Project: `test/tracking.test.mjs` goes through every way to study, and checks that all times add up.
+
 ## [1.2.2] - 2026-12-29
 
 ### Changed

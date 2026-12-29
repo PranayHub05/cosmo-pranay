@@ -159,7 +159,7 @@ table.day > tbody > tr > td { padding: 0; display: grid; gap: 18px; }
 .nth { font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; } .pick .go { width: 40px; padding: 0; } .pick .go.main { color: var(--on-accent); }
 .pick-name { display: grid; min-width: 0; } .pick-name > :first-child { font-weight: 600; font-size: 17px; color: inherit; text-decoration: none; overflow-wrap: anywhere; justify-self: start; } .pick-name > a:hover { text-decoration: underline; }
 .pick-name small { color: var(--ink-2); font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
-.kind { font-size: 14px; font-weight: 600; color: var(--state-new); } .kind.review { color: var(--state-review); } .kind.solve { color: var(--ink-2); }
+.kind { font-size: 14px; font-weight: 600; color: var(--state-new); } .kind.review { color: var(--state-review); } .kind.solve, .kind.other { color: var(--ink-2); }
 .pick .took { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink-2); } .pick .took b { color: var(--ink); }
 .pick-acts { display: flex; justify-content: flex-end; } .pick-acts .btn { opacity: .55; } .pick:hover .pick-acts .btn, .pick-acts .btn:focus-visible, .pick-acts .btn:not(.only-icon) { opacity: 1; }
 .pick.done .pick-name > :first-child { font-weight: 500; color: var(--ink-2); } .pick.done .go { color: var(--state-review); background: none; border-color: transparent; } .pick.done .kind { visibility: hidden; }
@@ -167,7 +167,7 @@ table.day > tbody > tr > td { padding: 0; display: grid; gap: 18px; }
 .found li { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 6px; border-radius: 6px; } .found li.at { background: var(--wash); }
 .found-name { flex: 1; min-width: 0; min-height: 42px; display: flex; align-items: center; gap: 9px; padding: 0 10px; border: 0; background: none; text-align: left; } .found-name b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .found-name small { color: var(--ink-2); font-size: 14px; white-space: nowrap; }
 .adding-task { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; } .asks { margin-bottom: -8px; font-weight: 600; } .chosen { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
-.kinds { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; } .kinds button { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 84px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--raised); font-weight: 600; transition: border-color .12s, background .12s; } .kinds button:hover { border-color: var(--ink-3); } .kinds .icon { color: var(--ink-2); } .kinds [aria-checked=true] { border-color: var(--accent); background: var(--wash); } .kinds [aria-checked=true] .icon { color: var(--accent); }
+.kinds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; } .kinds button { display: grid; justify-items: center; align-content: center; gap: 6px; min-height: 84px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--raised); font-weight: 600; transition: border-color .12s, background .12s; } .kinds button:hover { border-color: var(--ink-3); } .kinds .icon { color: var(--ink-2); } .kinds [aria-checked=true] { border-color: var(--accent); background: var(--wash); } .kinds [aria-checked=true] .icon { color: var(--accent); }
 /* The search bar that asks for a topic. It stays where it is while the list below it grows and shrinks. */
 dialog.ask { width: min(560px, calc(100vw - 32px)); margin-block: 12vh auto; } .ask .dialog-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; } .ask input { min-height: 48px; border-radius: 8px; }
 .found { margin: 0 -8px; } .found .tag { flex: none; padding-right: 8px; color: var(--ink-3); font-size: 13px; }
@@ -301,6 +301,7 @@ table.focus td { padding: 28px 32px; }
 .with-side nav { display: grid; gap: 2px; width: 180px; margin-top: 8px; transition: translate .26s var(--ease), opacity .2s; } .with-side.shut nav { translate: -90px 0; opacity: 0; visibility: hidden; transition: translate .26s var(--ease), opacity .2s, visibility 0s .26s; }
 .with-side nav a { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 12px; border-radius: 6px; color: var(--ink-2); font-weight: 600; text-decoration: none; white-space: nowrap; } .with-side nav a:hover { color: var(--ink); background: var(--wash); } .with-side nav a[aria-current] { color: var(--ink); background: var(--wash); }
 .path { margin-bottom: -10px; font-size: 14px; color: var(--ink-3); } .path a { color: var(--ink-2); text-decoration: none; } .path a:hover { text-decoration: underline; }
+.above { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: -8px 0 -10px; } .above .btn { margin-left: -16px; padding: 0 10px; } .above .path { margin: 0; }
 .subject-head.practice { grid-template-columns: minmax(150px, 1fr) auto 160px 20px; } .subject-head.signed { grid-template-columns: 32px minmax(150px, 1fr) auto 160px 20px; }
 .tally { display: flex; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; } .tally .solved { background: var(--fresh); } .tally .failed { background: var(--slipping); }
 /* Solved / failed, with the slashes of all rows under each other. */
@@ -346,12 +347,12 @@ table.focus td { padding: 28px 32px; }
 .subject-head > .icon { color: var(--ink-3); }
 .subject-name { display: grid; } .subject-name b { font-size: 18px; font-weight: 650; } .subject-name small { color: var(--ink-2); font-size: 14px; }
 .subject-due { text-align: right; color: var(--ink-2); white-space: nowrap; } .subject-due b { color: var(--ink); }
-/* A subject's sign: its lines step back behind its stars, which light up under the pointer. */
-.sign { flex: none; fill: none; stroke: color-mix(in oklab, var(--ink-3) 55%, var(--ink-2)); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } .sign circle { fill: var(--ink); stroke: none; transition: fill .15s; } .subject-head:hover .sign circle, .subject-title .sign circle { fill: var(--accent); }
+/* A subject's sign, softly in the subject's own hue. Its lines step back behind its stars, and under the pointer it takes the accent like everything else. */
+.sign { flex: none; fill: none; --tint: light-dark(oklch(0.52 0.12 var(--hue)), oklch(0.8 0.1 var(--hue))); stroke: color-mix(in oklab, var(--tint) 72%, var(--paper)); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: stroke .15s; } .sign circle { fill: var(--tint); stroke: none; transition: fill .15s; } .subject-head:hover .sign { --tint: var(--accent); }
 .subject-title { display: flex; align-items: center; gap: 16px; }
 .topics th { padding-left: 8px; } .topics th:not(:first-child), .topics td:not(:first-child) { width: 160px; padding-left: 8px; } .topics td { padding-block: 0; vertical-align: middle; font-variant-numeric: tabular-nums; } .topics td:not(:first-child) { color: var(--ink-2); }
 .topic { cursor: pointer; } .topic:hover { background: var(--wash); }
-.three { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 20px 28px; } .three section { display: flex; flex-direction: column; align-items: start; gap: 4px; } .three h3 { font-size: 14px; font-weight: 600; color: var(--ink-2); } .three .much { font-size: 20px; font-weight: 700; } .three .btn { margin-top: auto; } .three section > :nth-last-child(2) { margin-bottom: 8px; } .topics tr.section th { padding-top: 20px; color: var(--ink); }
+.four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 24px; } .four section { display: flex; flex-direction: column; align-items: start; gap: 4px; } .four h3 { font-size: 14px; font-weight: 600; color: var(--ink-2); } .four .much { font-size: 20px; font-weight: 700; } .four .btn { margin-top: auto; } .four section > :nth-last-child(2) { margin-bottom: 8px; } .topics tr.section th { padding-top: 20px; color: var(--ink); }
 .topics tbody:first-of-type tr.section th { padding-top: 12px; }
 .topic-name { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 6px 8px; border: 0; background: none; text-align: left; font-weight: 550; }
 .rate { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: 12px; }
@@ -374,7 +375,7 @@ table.focus td { padding: 28px 32px; }
 .range { position: relative; display: block; height: 14px; background: linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat, repeating-linear-gradient(to right, var(--line) 0 1px, transparent 1px 25%); box-shadow: 1px 0 var(--line); } .range i { position: absolute; top: 5px; height: 4px; min-width: 2px; border-radius: 2px; background: color-mix(in oklab, var(--accent) 45%, var(--raised)); } .range b { position: absolute; top: 2px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--raised); }
 .dots { display: grid; gap: 16px; } .dots ul { display: grid; align-content: start; gap: 9px; } .dots li { display: grid; grid-template-columns: 78px minmax(0, 1fr) 44px 68px 38px; align-items: center; gap: 0 12px; font-size: 14px; font-variant-numeric: tabular-nums; } .dots li > :nth-child(n + 3) { text-align: right; } .dots small { font-size: 13px; color: var(--ink-2); } .dots-scale { display: flex; justify-content: space-between; margin: 0 -16px; font-size: 12px; color: var(--ink-2); } .dots-scale i { width: 32px; text-align: center; font-style: normal; }
 .plot .part { fill: var(--c); stroke: var(--raised); stroke-width: 1; } .plot .pointed { fill: var(--wash); } .plot .spread { fill: var(--accent); fill-opacity: .16; } .plot .whisker { stroke: var(--accent); stroke-opacity: .4; stroke-width: 3; stroke-linecap: round; } .plot .point { fill: var(--accent); }
-.part, .legend i, .tip i { --c: var(--accent); } .part.wrong, i.wrong { --c: var(--ink-3); } .part.learn, i.learn { --c: light-dark(#257de0, #338ced); } .part.review, i.review { --c: light-dark(#00b894, #00a888); } .part.practice, i.practice { --c: light-dark(#f47230, #e76624); }
+.part, .legend i, .tip i { --c: var(--accent); } .part.wrong, i.wrong { --c: var(--ink-3); } .part.lecture, i.lecture { --c: light-dark(#257de0, #338ced); } .part.book, i.book { --c: light-dark(#a3158f, #b83fa5); } .part.review, i.review { --c: light-dark(#00b894, #00a888); } .part.practice, i.practice { --c: light-dark(#f47230, #e76624); }
 .part.mature, i.mature { --c: color-mix(in oklab, var(--accent) 78%, var(--raised)); } .part.young, i.young { --c: color-mix(in oklab, var(--accent) 60%, var(--raised)); } .part.learned, i.learned { --c: color-mix(in oklab, var(--accent) 42%, var(--raised)); } .plot .part.none { fill: none; stroke: none; } .legend > li > i.none, .tip i.none { --c: none; box-shadow: inset 0 0 0 1px var(--ink-3); }
 .legend > li > i:not(.one, .grey), .tip i:not(.one, .grey) { width: 11px; height: 11px; background: var(--c); } .sources { display: grid; gap: 10px; } .sources summary { color: var(--ink-2); font-size: 14px; }
 .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 24px; }
@@ -485,6 +486,7 @@ input[type=color] { width: 44px !important; min-height: 32px !important; padding
 }
 /* Narrow: the score stands above its graph, and wide tables are moved sideways inside their card. */
 @media (max-width: 760px) { .score { grid-template-columns: minmax(0, 1fr); } .subjects-card .table { min-width: 760px; } .sources .table { min-width: 620px; } }
+@media (max-width: 700px) { .four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* A phone's width: a pick takes two lines, and a book's facts stand above its button. */
 @media (max-width: 560px) {
   .day-head { grid-template-columns: 1fr auto; } .day-head .counts { grid-row: 2; grid-column: 1 / -1; }
@@ -492,6 +494,7 @@ input[type=color] { width: 44px !important; min-height: 32px !important; padding
   .questions.wrong-ones a, .questions.tested a { grid-template-columns: 24px minmax(0, 1fr) auto; } .questions.wrong-ones .level { display: none; } .questions.wrong-ones a > .figure { display: block; }
   .nth { display: none; } .pick { grid-template-columns: 40px minmax(0, 1fr) auto; } .pick .pick-acts { grid-column: 3; grid-row: 1; } .pick .kind { grid-column: 2; grid-row: 2; } .pick .took { grid-column: 3; grid-row: 2; } .pick.done .kind { display: none; } .pick:not(.done) .took { display: none; }
   .pick-acts .btn { opacity: 1; }
+  .kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .topics th:not(:first-child), .topics td:not(:first-child) { width: auto; padding-right: 2px; } .topics td:first-child { overflow-wrap: anywhere; }
   .notes { grid-template: auto auto auto 72px / minmax(0, 1fr); } .curve { grid-area: auto; }
 

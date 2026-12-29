@@ -11,10 +11,12 @@ import { estimate, history, newlySeen, pagesIn, planGoal, progress, schedule, un
 
 const KINDS = ['playlist', 'book', 'questions', 'hours']
 
-/** The three things to do for a topic: something new (a lecture, or a book), its notes, and its questions. */
-const PICKS = ['study', 'review', 'solve']
+/** The things to do for a topic: something new (a lecture, or a book), its notes, its questions, and anything else. */
+const PICKS = ['study', 'review', 'solve', 'other']
 
 export const LONGEST_SESSION = 16 * 3600
+/** Longer on one question, and you were away. */
+export const LONGEST_QUESTION = 30 * 60
 
 const str = (v, max, name) => {
   const s = typeof v === 'string' ? v.trim() : ''
@@ -54,7 +56,7 @@ function fill(db, tables, data) {
 }
 
 const DAYS = { sessions: ['day'], todos: ['day'], marks: ['day'], attempts: ['day'], tests: ['day'], goals: ['start_day', 'deadline', 'finished_day'] }
-const IMPOSSIBLE = { subjects: 'marks not between 0 and 100', sessions: 'focus_s > 86400 or lost_s < 0 or amount < 0 or distractions < 0 or started_at < 0 or ended_at < started_at or correct < 0 or correct > amount', goal_items: 'seconds < 0 or page_from < 1 or page_to < page_from', goals: 'done_before < 0' }
+const IMPOSSIBLE = { subjects: 'marks not between 0 and 100', sessions: 'focus_s > 86400 or lost_s < 0 or amount < 0 or distractions < 0 or started_at < 0 or ended_at < started_at or correct < 0 or correct > amount', goal_items: 'seconds < 0 or page_from < 1 or page_to < page_from', goals: 'done_before < 0', session_topics: 'correct > amount' }
 /** Someone may have changed an exported file by hand. What the screens would never have let in stays out. */
 function sound(db) {
   for (const [table, columns] of Object.entries(DAYS)) for (const c of columns) for (const { v } of db.prepare(`select distinct ${c} v from ${table} where ${c} is not null`).all()) need(isDay(v), `That file has a date that doesn’t exist: “${String(v).slice(0, 20)}”. Nothing was changed.`)
@@ -120,32 +122,50 @@ export function createStore(db, { clock = Date.now } = {}) {
   const params = () => read('fit', DEFAULT_FIT)
   const options = (s = settings()) => ({ now: now(), today: today(), retention: s.retention, cuts: s.cuts })
 
+  /**
+   * Every topic of a session, with what the shares in it come to. The topic the session itself is about has no share of its own: it gets all that is left over.
+   * In data from before Cosmo's first version there can be two of those (`among`, and which one it is): they divide it.
+   */
+  const ABOUT = `(select *, coalesce(sum(seconds) over whole, 0) seconds_out, coalesce(sum(amount) over whole, 0) amount_out, coalesce(sum(correct) over whole, 0) correct_out,
+      count(*) filter (where seconds is null) over whole among, row_number() over (partition by session_id, seconds is null order by topic_id) nth from session_topics window whole as (partition by session_id)) st join sessions s on s.id = st.session_id`
+  const PART = (of, what) => { const left = `max(0, s.${of} - st.${what}_out)`; return `case when st.seconds is not null then st.${what} when st.among = 1 then ${left} else ${left} * st.nth / st.among - ${left} * (st.nth - 1) / st.among end` }
+  /**
+   * Every minute and every question once: by topic, and what belongs to none. All sums of a topic, a subject or a period are made of these.
+   * Something else you did for a topic isn't in them: it is only in the topic's history and in the log of its day.
+   */
+  const PIECES = `select s.id, s.day, s.ended_at at, s.kind, st.topic_id topic, t.subject_id subject, st.seconds is not null share, st.rating, st.fresh, ${PART('focus_s', 'seconds')} seconds, ${PART('amount', 'amount')} amount, ${PART('correct', 'correct')} correct
+      from ${ABOUT} join topics t on t.id = st.topic_id where s.kind <> 'other'
+    union all select s.id, s.day, s.ended_at, s.kind, null, s.subject_id, 0, null, 0, max(0, s.focus_s - coalesce(sum(o.seconds), 0)), max(0, s.amount - coalesce(sum(o.amount), 0)), max(0, s.correct - coalesce(sum(o.correct), 0))
+      from sessions s left join session_topics o on o.session_id = s.id where s.kind <> 'other' group by s.id having count(o.topic_id) = count(o.seconds)`
+  const pieces = () => q(`${PIECES} order by at, id`).all()
+
   /** topic id -> every session about it, oldest first */
   function events() {
-    const rows = q('select st.topic_id, s.ended_at at, s.day, s.kind, st.rating, st.fresh, s.id session_id, s.goal_id from session_topics st join sessions s on s.id = st.session_id order by s.ended_at, s.id').all()
+    const rows = q(`select st.topic_id, s.ended_at at, s.day, s.kind, st.rating, st.fresh, s.id session_id, s.goal_id, ${PART('focus_s', 'seconds')} seconds from ${ABOUT} where s.kind <> 'other' order by s.ended_at, s.id`).all()
     return Map.groupBy(rows, r => r.topic_id)
   }
 
   /** What a day of yours holds, going by the last two weeks and the time your reviews take. */
   function room(s = settings(), now = today()) {
-    return capacity({ target: s.targetMinutes * 60, days: q('select sum(focus_s) n from sessions where day between ? and ? group by day having n > 0').all(addDays(now, -14), addDays(now, -1)).map(r => r.n),
+    return capacity({ target: s.targetMinutes * 60, days: q("select sum(focus_s) n from sessions where kind <> 'other' and day between ? and ? group by day having n > 0").all(addDays(now, -14), addDays(now, -1)).map(r => r.n),
       reviews: q("select focus_s n from sessions where kind = 'review' and focus_s > 0 order by started_at desc limit 20").all().map(r => r.n) })
   }
 
   const TOPICS = 'select t.*, t.name title, s.name subject, s.short, s.archived from topics t join subjects s on s.id = t.subject_id'
-  /** Neither notes nor questions: a lecture, or a book. */
-  const LECTURE = "s.kind not in ('review', 'questions')"
-  /** What the sessions about a topic come to: its lectures in seconds, and how its questions went. How its notes stand is for the memory model to say. */
-  const DONE = `select st.topic_id id, sum(s.focus_s) seconds, sum(case when ${LECTURE} then s.focus_s else 0 end) lectures, sum(case when s.kind = 'book' then s.focus_s else 0 end) reading, min(case when ${LECTURE} then s.day end) startedDay, max(case when ${LECTURE} then s.day end) lectureDay,
-    sum(case when s.kind = 'questions' then s.amount else 0 end) solved, max(case when s.kind = 'questions' then s.day end) solvedDay,
-    sum(case when s.correct is not null then s.amount else 0 end) marked, sum(coalesce(s.correct, 0)) correct from session_topics st join sessions s on s.id = st.session_id group by st.topic_id`
+  /** Neither notes nor questions nor something else: a lecture, or a book. */
+  const LECTURE = "s.kind not in ('review', 'questions', 'other')"
+  /** What the sessions about a topic come to: the time of its lectures, books, notes and questions, and how the questions went. How its notes stand is for the memory model to say. */
+  const DONE = `select topic id, sum(seconds) seconds, ${[['lecture', "kind not in ('review', 'questions', 'book')"], ['book', "kind = 'book'"], ['notes', "kind = 'review'"], ['pyqs', "kind = 'questions'"]].map(([name, is]) => `sum(iif(${is}, seconds, 0)) ${name}`).join(', ')},
+    min(iif(kind not in ('review', 'questions'), day, null)) startedDay, max(iif(kind not in ('review', 'questions', 'book'), day, null)) lectureDay, max(iif(kind = 'book', day, null)) bookDay,
+    sum(iif(kind = 'questions', amount, 0)) solved, max(iif(kind = 'questions' and amount > 0, day, null)) solvedDay, sum(iif(correct is not null, amount, 0)) marked, sum(coalesce(correct, 0)) correct from (${PIECES}) where topic is not null group by topic`
 
   /**
    * Every topic as it stands. `natural` is the day FSRS would have it back, `due` the day it gets: the same one or
    * later, when the days before it are full. Before the exam it can be earlier too.
    */
   function topics(all = events()) {
-    const s = settings(), opts = options(s), model = createModel(params()), done = new Map(q(DONE).all().map(r => [r.id, r])), none = { seconds: 0, lectures: 0, reading: 0, startedDay: null, lectureDay: null, solved: 0, solvedDay: null, marked: 0, correct: 0 }
+    const s = settings(), opts = options(s), model = createModel(params()), none = { seconds: 0, time: { lecture: 0, book: 0, notes: 0, pyqs: 0 }, startedDay: null, lectureDay: null, bookDay: null, solved: 0, solvedDay: null, marked: 0, correct: 0 }
+    const done = new Map(q(DONE).all().map(({ lecture, book, notes, pyqs, ...r }) => [r.id, { ...r, time: { lecture, book, notes, pyqs } }]))
     const list = q(`${TOPICS} order by t.subject_id, t.position, t.id`).all().map(t => ({ ...t, ...(done.get(t.id) ?? none), studiedDay: all.get(t.id)?.at(-1).day ?? null, ...describe(model, all.get(t.id) ?? [], opts) }))
     const reviewed = q("select count(distinct st.topic_id) n from session_topics st join sessions s on s.id = st.session_id where s.day = ? and s.kind = 'review'").get(opts.today).n
     const day = turns(list.filter(t => t.due && !t.paused && !t.archived).map(t => ({ ...t, learning: t.status === 'learning' })), {
@@ -156,7 +176,7 @@ export function createStore(db, { clock = Date.now } = {}) {
   }
 
   function subjects() {
-    const bySubject = Map.groupBy(topics(), t => t.subject_id), spent = new Map(q('select subject_id id, sum(focus_s) s from sessions group by subject_id').all().map(r => [r.id, r.s]))
+    const bySubject = Map.groupBy(topics(), t => t.subject_id), spent = new Map(q(`select subject id, sum(seconds) s from (${PIECES}) group by subject`).all().map(r => [r.id, r.s]))
     return q('select * from subjects order by position, id').all().map(s => ({ ...s, seconds: spent.get(s.id) ?? 0, topics: bySubject.get(s.id) ?? [] }))
   }
 
@@ -165,7 +185,7 @@ export function createStore(db, { clock = Date.now } = {}) {
     need(t, 'That topic no longer exists.', 404)
     const model = createModel(params()), opts = options(), past = all.get(id) ?? [], { examDay } = settings(), last = examDay > opts.today && daysBetween(opts.today, addDays(examDay, -LAST_STRETCH))
     // What would wait past the last stretch before the exam comes back in it.
-    return { ...t, choices: preview(model, past, opts).map(c => ({ ...c, late: last !== false && c.days > Math.max(1, last) })), history: past.map(({ topic_id, goal_id, ...e }) => ({ ...e, fresh: Boolean(e.fresh) })), curve: curveOf(model, recalls(past), opts, t.due), material: materialOf(id) }
+    return { ...t, choices: preview(model, past, opts).map(c => ({ ...c, late: last !== false && c.days > Math.max(1, last) })), history: [...past, ...q("select s.ended_at at, s.day, s.kind, st.rating, st.fresh, s.id session_id, s.focus_s seconds, s.note from session_topics st join sessions s on s.id = st.session_id where st.topic_id = ? and s.kind = 'other'").all(id)].sort((a, b) => a.at - b.at).map(({ topic_id, goal_id, ...e }) => ({ ...e, fresh: Boolean(e.fresh) })), curve: curveOf(model, recalls(past), opts, t.due), material: materialOf(id) }
   }
 
   /** Where a topic was learned from: time on a playlist, pages of a book. */
@@ -278,9 +298,9 @@ export function createStore(db, { clock = Date.now } = {}) {
   /** The chapter a book goes on in. */
   const chapterOf = g => (g.kind === 'book' && g.items.find(i => i.page_from <= g.plan.nextAt && i.page_to >= g.plan.nextAt)) || null
   /** The topic a goal was used for last; without a goal, that of the last lecture from elsewhere. */
-  const lastTopic = (id = null) => q(`select st.topic_id id from session_topics st join sessions s on s.id = st.session_id where s.goal_id is ? and (s.goal_id is not null or ${LECTURE}) order by s.started_at desc, s.id desc limit 1`).get(id)?.id ?? null
+  const lastTopic = (id = null) => q(`select st.topic_id id from session_topics st join sessions s on s.id = st.session_id where s.goal_id is ? and (s.goal_id is not null or ${LECTURE}) and st.seconds is null order by s.started_at desc, s.id desc limit 1`).get(id)?.id ?? null
   /** The topic questions were solved on last. */
-  const lastSolved = () => q("select st.topic_id id from session_topics st join sessions s on s.id = st.session_id where s.kind = 'questions' order by s.started_at desc, s.id desc limit 1").get()?.id ?? null
+  const lastSolved = () => q("select st.topic_id id from session_topics st join sessions s on s.id = st.session_id where s.kind = 'questions' and st.seconds is null order by s.started_at desc, s.id desc limit 1").get()?.id ?? null
 
   function goals(status) {
     const rows = status ? q('select * from goals where status = ? order by position, id').all(status) : q("select * from goals order by status = 'archived', status = 'done', position, id").all()
@@ -417,8 +437,9 @@ export function createStore(db, { clock = Date.now } = {}) {
   const SESSIONS = `select s.*, g.title goal_title, g.kind goal_kind, sub.name subject from sessions s left join goals g on g.id = s.goal_id left join subjects sub on sub.id = s.subject_id`
   function sessionRows(where, ...args) {
     const rows = q(`${SESSIONS} where ${where} order by s.started_at desc, s.id desc`).all(...args)
-    const topics = Map.groupBy(q(`select st.session_id, st.rating, st.fresh, t.id, t.name title, t.subject_id from session_topics st join topics t on t.id = st.topic_id where st.session_id in (select s.id from sessions s where ${where}) order by st.topic_id`).all(...args), t => t.session_id)
-    return rows.map(s => ({ ...s, topics: (topics.get(s.id) ?? []).map(({ session_id, ...t }) => ({ ...t, fresh: Boolean(t.fresh) })) }))
+    const about = Map.groupBy(q(`select st.session_id, st.rating, st.fresh, st.seconds, st.amount, st.correct, t.id, t.name title, t.subject_id from session_topics st join topics t on t.id = st.topic_id where st.session_id in (select s.id from sessions s where ${where}) order by st.seconds desc, st.topic_id`).all(...args), t => t.session_id)
+    // `topics` is what the session is about, `shares` are the topics of single questions in it.
+    return rows.map(s => { const { own = [], part = [] } = Object.groupBy(about.get(s.id) ?? [], t => (t.seconds == null ? 'own' : 'part')); return { ...s, topics: own.map(({ session_id, seconds, amount, correct, ...t }) => ({ ...t, fresh: Boolean(t.fresh) })), shares: part.map(({ id, title, subject_id, seconds, amount, correct }) => ({ id, title, subject_id, seconds, amount, correct })) } })
   }
   const sessions = ({ from, to }) => sessionRows('s.day between ? and ?', day('first day')(from), day('last day')(to))
 
@@ -426,7 +447,7 @@ export function createStore(db, { clock = Date.now } = {}) {
     const g = input.goal_id != null ? withItems(goalRow(input.goal_id)) : null, about = input.topic_id != null ? q('select subject_id from topics where id = ?').get(input.topic_id) : null
     need(input.topic_id == null || about, 'That topic no longer exists.', 404)
     if (input.subject_id != null) subjectExists(input.subject_id)
-    const kind = g?.kind ?? (['review', 'questions'].includes(input.kind) ? input.kind : '')
+    const kind = g?.kind ?? (['review', 'questions', 'other'].includes(input.kind) ? input.kind : '')
     const started = whole(input.started_at, 'start time', 0, 4e12), focus = Math.round(input.focus_s)
     need(Number.isInteger(focus) && focus >= 0, 'Enter how long you studied.'); need(focus <= LONGEST_SESSION, `One session can be ${LONGEST_SESSION / 3600} hours long at most.`)
     const ended = whole(input.ended_at ?? started + focus * 1000, 'end time', started, 4e12)
@@ -474,13 +495,13 @@ export function createStore(db, { clock = Date.now } = {}) {
 
   /** Pages come back the next day by themselves. A lecture does when you made notes of it, and until you say so it goes by the last one from the same source. */
   function freshByDefault({ kind, goal_id: goalId }) {
-    if (kind === 'review' || kind === 'questions') return 0
+    if (['review', 'questions', 'other'].includes(kind)) return 0
     return kind === 'book' ? 1 : q(`select st.fresh from session_topics st join sessions s on s.id = st.session_id where s.goal_id is ? and ${LECTURE} order by s.started_at desc, s.id desc limit 1`).get(goalId)?.fresh ?? 0
   }
 
   /** Saves a session and everything that follows from it: which topic it was about, how well that is known, and whether its goal is now done. */
   function saveSession(input, id = null) {
-    const old = id ? q('select * from sessions where id = ?').get(id) : null, was = old ? q('select topic_id, rating, fresh from session_topics where session_id = ?').get(id) : null
+    const old = id ? q('select * from sessions where id = ?').get(id) : null, was = old ? q('select topic_id, rating, fresh from session_topics where session_id = ? and seconds is null').get(id) : null
     need(!id || old, 'That session no longer exists.', 404)
     const { s, g } = cleanSession(old ? { ...leftOf(old, input), ...input } : input), stretches = stretchesOf(input.watched, g)
     const touched = [...new Set([old?.goal_id, g?.id].filter(x => x != null))]
@@ -492,10 +513,11 @@ export function createStore(db, { clock = Date.now } = {}) {
         const pick = k => (input[k] !== undefined ? input[k] : was?.[k] ?? null), topicId = pick('topic_id'), rating = maybe(pick('rating'), v => whole(v, 'rating', 1, 10))
         need(rating == null || topicId != null, 'Choose the topic this rating is for.')
         const fresh = Number(Boolean(pick('fresh') ?? freshByDefault(s)))
-        q('delete from session_topics where session_id = ?').run(id)
+        q('delete from session_topics where session_id = ? and (seconds is null or topic_id is ?)').run(id, topicId)
         if (topicId != null) q('insert into session_topics(session_id, topic_id, rating, fresh) values (?, ?, ?, ?)').run(id, topicId, rating, fresh)
       }
       if (stretches) { q('delete from watched where session_id = ?').run(id); for (const w of stretches) q('insert into watched(session_id, item_id, from_s, to_s, at) values (?, ?, ?, ?, ?)').run(id, w.item_id, w.from_s, w.to_s, w.at) }
+      share(id)
       touched.forEach(t => { recount(t); settle(t, full.get(t)) })
       return { id, finished: touched.some(t => !full.get(t) && isFull(t)) }
     })
@@ -515,15 +537,34 @@ export function createStore(db, { clock = Date.now } = {}) {
     refit()
   }
 
-  /** Questions solved in Practice while the clock ran on that topic's questions are what its block is about. A block on mixed questions takes them from every topic. */
+  /**
+   * Works out what each topic has of a session on questions, but for the one it is about: the time of its questions, answered or not, and how they went.
+   * Always from the questions themselves, so it comes to the same however often it is done, and never to more than the session has.
+   */
+  function share(id) {
+    q('delete from session_topics where session_id = ? and seconds is not null').run(id)
+    const s = q('select kind, focus_s, started_at from sessions where id = ?').get(id), test = q('select id from tests where session_id = ?').get(id); if (s?.kind !== 'questions') return
+    const own = q('select topic_id from session_topics where session_id = ?').get(id)?.topic_id ?? null, went = q('select topic_id id, count(*) amount, sum(correct) correct, sum(min(seconds, ?, max(0, (at - ?) / 1000))) seconds from attempts where session_id = ? and topic_id is not null and topic_id is not ? group by topic_id').all(LONGEST_QUESTION, s.started_at, id, own)
+    const parts = new Map(went.map(p => [p.id, test ? { ...p, seconds: 0 } : p]))
+    if (test) for (const { id, seconds } of q('select topic_id id, sum(seconds) seconds from test_questions where test_id = ? and topic_id is not null and topic_id is not ? group by topic_id having sum(seconds) > 0 or max(answer) <> \'\'').all(test.id, own)) parts.set(id, { amount: 0, correct: 0, ...parts.get(id), id, seconds })
+    const list = [...parts.values()], all = list.reduce((n, p) => n + p.seconds, 0), fit = all > s.focus_s ? s.focus_s / all : 1
+    for (const p of list) q('insert into session_topics(session_id, topic_id, seconds, amount, correct) values (?, ?, ?, ?, ?)').run(id, p.id, Math.floor(p.seconds * fit), p.amount, p.correct)
+  }
+
+  /** What was solved in Practice while the clock ran on questions belongs to its block. Questions of another topic than the block's take their time along: see `share`. */
   function takeIn(id, from, to) {
-    const own = q("select distinct s.id, s.amount, s.correct from attempts a join sessions s on s.id = a.session_id join session_topics st on st.session_id = s.id where s.focus_s = 0 and s.id <> ? and a.at between ? and ? and st.topic_id = coalesce((select topic_id from session_topics where session_id = ?), st.topic_id)").all(id, from, to, id)
+    const own = q('select distinct s.id, s.goal_id, s.amount, s.correct from attempts a join sessions s on s.id = a.session_id where s.focus_s = 0 and s.id <> ? and a.at between ? and ? and not exists (select 1 from tests where session_id = s.id)').all(id, from, to)
     if (!own.length) return
     tx(() => {
+      const goals = [...new Set([q('select goal_id from sessions where id = ?').get(id).goal_id, ...own.map(s => s.goal_id)])].filter(g => g != null).map(g => [g, isFull(g)])
       for (const s of own) { q('update attempts set session_id = ? where session_id = ?').run(id, s.id); q('delete from sessions where id = ?').run(s.id) }
       q('update sessions set amount = amount + ?, correct = coalesce(correct, 0) + ? where id = ?').run(own.reduce((n, s) => n + s.amount, 0), own.reduce((n, s) => n + (s.correct ?? 0), 0), id)
+      share(id); for (const [g, full] of goals) settle(g, full)
     })
   }
+
+  /** The mixed test whose time runs now, if there is one. */
+  const testing = () => { const t = q('select id, at, limit_s from tests where ended_at is null order by id desc limit 1').get(); return t && now() < t.at + t.limit_s * 1000 ? t : null }
 
   const isFull = id => { const g = withItems(goalRow(id)); return progress(g, sessionsOf(id)).done >= g.total - 0.5 }
   function settle(id, wasFull) {
@@ -544,8 +585,8 @@ export function createStore(db, { clock = Date.now } = {}) {
     let g = goalId == null ? null : goalRow(goalId)
     if (kind === 'study' && g?.kind === 'questions') kind = 'solve'
     need(PICKS.includes(kind) && (about || g), 'Choose a topic, a book or a playlist.')
-    need(kind !== 'review' || about, 'Choose the topic to review.')
-    if (kind === 'review') g = null
+    need(!['review', 'other'].includes(kind) || about, kind === 'review' ? 'Choose the topic to review.' : 'Choose the topic it is for.')
+    if (kind === 'review' || kind === 'other') g = null
     // Questions on a topic count towards the set you are working through, if there is one it could be from.
     if (kind === 'solve' && !g) g = q("select * from goals where status = 'active' and kind = 'questions' and (subject_id is null or subject_id = ?) order by subject_id is null, position limit 1").get(about.subject_id) ?? null
     const same = todos().find(t => !t.done && t.kind === kind && t.topic_id === topicId && t.goal_id === (g?.id ?? null))
@@ -602,13 +643,13 @@ export function createStore(db, { clock = Date.now } = {}) {
   }
   const session = id => { const [s] = sessionRows('s.id = ?', id); need(s, 'That session no longer exists.', 404); return s }
 
-  function rows() { const all = events(); return { sessions: q('select * from sessions order by started_at').all(), events: all, topics: topics(all).filter(t => !t.away) } }
+  function rows() { const all = events(); return { sessions: q("select * from sessions where kind <> 'other' order by started_at").all(), events: all, topics: topics(all).filter(t => !t.away) } }
 
   return {
     db, read, write, now, today, dayOf: t => dayOf(t, settings().rollover), together: tx, settings, saveSettings,
     subjects, events, topics, topic, topicExists, goalExists: goalRow, outlooks, room, addSubject, editSubject, removeSubject, addTopic, editTopic, removeTopic, todos, todo, addTodo, orderTodos, removeTodo,
     goals, goal, videos, addGoal, editGoal, orderGoals, removeGoal, followPlaylist, estimateGoal, lastTopic, lastSolved,
-    sessions, log, session, saveSession, removeSession, takeIn, marks, mark, unmark, exportAll, importAll, rows,
+    sessions, log, session, saveSession, removeSession, takeIn, share, testing, pieces, marks, mark, unmark, exportAll, importAll, rows,
     memory: () => ({ ...params(), curves: curves(params()) }), model: () => createModel(params()), refit, settled: () => fitting ?? Promise.resolve(), gradeOf: r => gradeOf(r, settings().cuts),
   }
 }

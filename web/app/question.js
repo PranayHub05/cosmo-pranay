@@ -1,5 +1,9 @@
 // A question as it was printed, and what there is to answer: the same in Practice, in a test, and when you look back at it.
 import { classes, html } from './lib.js'
+import { Icon } from './ui.js'
+
+/** The line above a question: the way out of solving at its left, then where the question is. */
+export const Above = ({ to, back, children }) => html`<div class="above"><a class="btn quiet" href=${to}><${Icon} name="left" /><span>${back}</span></a>${children}</div>`
 
 export const LEVEL = { 1: 'Easy', 2: 'Medium', 3: 'Hard' }
 /** "GATE CSE 2021 Set 1, Q 52" */

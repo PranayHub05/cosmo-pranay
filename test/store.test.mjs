@@ -48,15 +48,15 @@ test('what comes back the next day: pages do, a lecture only once you say you ma
   study(28, 30, { topic_id: e.id, fresh: true }); study(28, 30, { topic_id: f.id }); assert.equal(status(f), 'learning')
 })
 
-test('every topic has its lectures, its notes and its questions', () => {
+test('every topic has its lectures, its books, its notes and its questions', () => {
   const { store, study } = open(at(28, 20)), [t] = store.topics(), list = store.addGoal({ kind: 'playlist', title: 'DM', items: [{ title: 'a', seconds: 36000 }] }).id, book = store.addGoal({ kind: 'book', title: 'Rosen', total: 90 }).id
-  const parts = () => (({ lectures, reading, lectureDay, solved, solvedDay, marked, correct, status, lastRating, seconds }) => ({ lectures, reading, lectureDay, solved, solvedDay, marked, correct, status, lastRating: lastRating ?? null, seconds }))(store.topic(t.id))
-  assert.deepEqual(parts(), { lectures: 0, reading: 0, lectureDay: null, solved: 0, solvedDay: null, marked: 0, correct: 0, status: 'new', lastRating: null, seconds: 0 })
+  const parts = () => (({ time, lectureDay, solved, solvedDay, marked, correct, status, lastRating, seconds }) => ({ time, lectureDay, solved, solvedDay, marked, correct, status, lastRating: lastRating ?? null, seconds }))(store.topic(t.id))
+  assert.deepEqual(parts(), { time: { lecture: 0, book: 0, notes: 0, pyqs: 0 }, lectureDay: null, solved: 0, solvedDay: null, marked: 0, correct: 0, status: 'new', lastRating: null, seconds: 0 })
   study(26, 60, { goal_id: list, topic_id: t.id }); study(27, 30, { topic_id: t.id }); study(27, 30, { goal_id: book, topic_id: t.id, from_at: 1, to_at: 9, fresh: false })
   study(27, 45, { topic_id: t.id, kind: 'questions', amount: 12, correct: 6 }); study(28, 10, { topic_id: t.id, kind: 'questions', amount: 3 })
   assert.equal(parts().status, 'new', 'neither lectures nor questions are notes')
   study(28, 20, { topic_id: t.id, kind: 'review', rating: 8 })
-  assert.deepEqual(parts(), { lectures: 7200, reading: 1800, lectureDay: '2026-12-27', solved: 15, solvedDay: '2026-12-28', marked: 12, correct: 6, status: 'fresh', lastRating: 8, seconds: 11700 })
+  assert.deepEqual(parts(), { time: { lecture: 5400, book: 1800, notes: 1200, pyqs: 3300 }, lectureDay: '2026-12-27', solved: 15, solvedDay: '2026-12-28', marked: 12, correct: 6, status: 'fresh', lastRating: 8, seconds: 11700 })
   assert.deepEqual(store.topic(t.id).material.map(m => [m.title, m.seconds, m.pages]), [['DM', 3600, []], ['Rosen', 1800, [[1, 9]]]], 'where it was learned from')
 })
 
@@ -311,7 +311,7 @@ test('a session can be changed without dragging along what no longer fits', () =
 
 // Everyone's study record goes through these steps when Cosmo is updated, and nobody's goes through one twice. So what a step does is fixed for good.
 // Changed something? Undo it, and add a new step at the end of MIGRATIONS. A new step gets its line here.
-const STEPS = ['fcdf37ea86b06340', '722f1a9f21c4da5f', 'e11a79c12c4e721a', 'adcecce4ffd57cf9', '9ff002cc5b01297c', '88ae2b5fa2c822c2']
+const STEPS = ['fcdf37ea86b06340', '722f1a9f21c4da5f', 'e11a79c12c4e721a', 'adcecce4ffd57cf9', '9ff002cc5b01297c', '88ae2b5fa2c822c2', 'ba742a0e08637bdf', '1cd71af095ae2008']
 test('the steps that bring a data file up to date never change', () => {
   assert.deepEqual(MIGRATIONS.map(step => createHash('sha256').update(step.sql ? JSON.stringify(step) : step).digest('hex').slice(0, 16)), STEPS)
 })

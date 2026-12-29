@@ -5,6 +5,7 @@ import { Lines } from './charts.js'
 import { pagesOf } from './focus.js'
 import { daysIn, sort } from './session.js'
 import { Sign } from './signs.js'
+import { addTask } from './add.js'
 import { PARTS, pick } from './topic.js'
 
 const MEANS = { new: 'no notes yet', learning: 'notes not reviewed yet, or forgotten last time', fresh: 'well remembered', soon: 'its review is near', due: 'time to review', slipping: 'the next to be forgotten' }
@@ -112,24 +113,26 @@ function Notes({ topic, gone, written }) {
 /** What it was learned from: hours of a playlist, pages of a book. */
 const Material = ({ list }) => html`<p class="small faint">${list.map((m, i) => html`${i > 0 && ', '}<a href=${`#/goal/${m.goal_id}`}>${m.pages.length ? pagesOf(m) : m.title}</a>`)}</p>`
 
-const DID = { study: 'Lecture', review: 'Notes', solve: 'PYQs' }
 function Topic({ id, close }) {
   const gone = useRef(false), written = useRef(false), { data: t, error } = useData(`/topics/${id}`), day = useData('/today').data
   if (error || !t || !day) return html`<${Dialog} title="Topic" onClose=${close}>${error && html`<p>${error.message}</p>`}<//>`
   const { today, exam, settings } = day
   const remove = async () => { if (await ask(`Delete “${t.title}”?`, { yes: 'Delete', danger: true, text: `What is known about how well you remember it goes too.${written.current || wrote(t) ? ' So do the notes and the link you wrote in it.' : ''} The hours you studied stay.` })) { gone.current = true; if (await attempt('DELETE', `/topics/${id}`, null, 'Deleted.')) close(); else gone.current = false } }
-  const part = (kind, name, value, lines, more) => html`<section><h3>${name}</h3><p class="much">${value}</p>${lines.filter(Boolean).map(x => html`<p class="small faint">${x}</p>`)}${more}<${Button} icon="plus" aria-label=${`Put ${PARTS[kind]} on today’s list`} onClick=${() => { close(); toToday(kind, t) }}>Today<//></section>`
+  // Its time first, then how it stands. What was done without the clock may have none.
+  const part = (kind, name, seconds, any, lines, more) => html`<section><h3>${name}</h3><p class="much">${seconds || any ? duration(seconds) : 'None yet'}</p>${lines.filter(Boolean).map(x => html`<p class="small faint">${x}</p>`)}${more}<${Button} icon="plus" aria-label=${`Put ${name} on today’s list`} onClick=${() => { close(); kind === 'book' ? addTask({ kind, topic_id: t.id }) : toToday(kind, t) }}>Today<//></section>`
+  const { time } = t, from = book => t.material.filter(m => (m.kind === 'book') === book), last = d => d && `the last one ${whenOf(d, today)}`
   return html`<${Dialog} wide title=${t.title} onClose=${close} foot=${html`<${Button} kind="quiet first" icon="trash" onClick=${remove}>Delete<//>`}>
     <p class="faint">${[t.subject, t.section].filter(Boolean).join(', ')}</p>
-    <div class="three">
-      ${part('study', 'Lectures', t.lectures ? duration(t.lectures) : 'None yet', [t.lectureDay && `the last one ${whenOf(t.lectureDay, today)}`, t.reading > 0 && `${duration(t.reading)} of it with a book`], t.material.length > 0 && html`<${Material} list=${t.material} />`)}
-      ${part('review', 'Notes', noted(t) ? html`<span class=${`status ${t.status}`}>${known(t)}${t.status !== 'learning' && t.recall != null ? ' remembered' : ''}</span>` : 'None yet', [t.lastDay && `reviewed ${whenOf(t.lastDay, today)}, ${t.lastRating}/10`, t.due && `next ${next(t, today)}${t.due < t.natural && exam ? `, fresh for ${exam.name}` : ''}`, t.reviews > 1 && `${t.reviews} reviews${t.lapses ? `, forgotten ${t.lapses} time${s(t.lapses)}` : ''}`, t.strength && `falls to 90% ${daysIn(Math.max(1, Math.round(t.strength)))} after a review`])}
-      ${part('solve', 'PYQs', t.marked ? `${percent(t.correct / t.marked)} right` : t.solved ? `${number(t.solved)} solved` : 'None yet', [t.solved > 0 && `${number(t.solved)} solved, the last ${whenOf(t.solvedDay, today)}`, t.worth && `about ${number(t.worth.marks, 1)} mark${s(Number(t.worth.marks.toFixed(1)))} a paper, in ${t.worth.in === t.worth.of ? 'all' : `${t.worth.in} of the`} ${t.worth.of} since 2014`], t.questions > 0 && html`<p class="small"><a href=${`#/practice/${t.subject_id}/${t.id}`}>${number(t.questions)} to practise</a></p>`)}
+    <div class="four">
+      ${part('study', 'Lectures', time.lecture, t.lectureDay, [last(t.lectureDay)], from(false).length > 0 && html`<${Material} list=${from(false)} />`)}
+      ${part('book', 'Book', time.book, t.bookDay, [last(t.bookDay)], from(true).length > 0 && html`<${Material} list=${from(true)} />`)}
+      ${part('review', 'Notes', time.notes, noted(t), [noted(t) && html`<span class=${`status ${t.status}`}>${known(t)}${t.status !== 'learning' && t.recall != null ? ' remembered' : ''}</span>`, t.lastDay && `reviewed ${whenOf(t.lastDay, today)}, ${t.lastRating}/10`, t.due && `next ${next(t, today)}${t.due < t.natural && exam ? `, fresh for ${exam.name}` : ''}`, t.reviews > 1 && `${t.reviews} reviews${t.lapses ? `, forgotten ${t.lapses} time${s(t.lapses)}` : ''}`, t.strength && `falls to 90% ${daysIn(Math.max(1, Math.round(t.strength)))} after a review`])}
+      ${part('solve', 'PYQs', time.pyqs, t.solved, [t.solved > 0 && `${t.marked ? `${percent(t.correct / t.marked)} right, ` : ''}${number(t.solved)} solved, the last ${whenOf(t.solvedDay, today)}`, t.worth && `about ${number(t.worth.marks, 1)} mark${s(Number(t.worth.marks.toFixed(1)))} a paper, in ${t.worth.in === t.worth.of ? 'all' : `${t.worth.in} of the`} ${t.worth.of} since 2014`], t.questions > 0 && html`<p class="small"><a href=${`#/practice/${t.subject_id}/${t.id}`}>${number(t.questions)} to practise</a></p>`)}
     </div>
     ${t.curve.length > 1 && html`<${Curve} topic=${t} retention=${settings.retention} />`}
     ${t.lapses >= 4 && html`<p class="notice">You have forgotten this ${t.lapses} times. Another review rarely helps then: study it afresh, from another source if you can.</p>`}
     <${Notes} key=${t.id} topic=${t} gone=${gone} written=${written} />
     <${Switch} value=${Boolean(t.paused)} onChange=${on => attempt('PATCH', `/topics/${id}`, { paused: on })}>Leave its notes out of review<//>
-    ${t.history.length > 0 && html`<details><summary>Everything you did for it</summary><ul class="entries">${t.history.toReversed().map((h, i) => html`<li key=${i} class="entry"><span class="when">${dateOf(h.day, today)}</span><div>${h.kind === 'book' ? 'Book' : DID[sort(h)]}</div><span class="took">${h.rating ? `${h.rating}/10` : ''}</span></li>`)}</ul></details>`}<//>`
+    ${t.history.length > 0 && html`<details><summary>Everything you did for it</summary><ul class="entries">${t.history.toReversed().map((h, i) => html`<li key=${i} class="entry"><span class="when">${dateOf(h.day, today)}</span><div>${h.kind === 'book' ? 'Book' : PARTS[sort(h)]}${h.note && html`<p class="small note">${h.note}</p>`}</div><span class="took">${h.rating ? html`<b>${h.rating}/10</b> ` : ''}${h.seconds > 0 && duration(h.seconds)}</span></li>`)}</ul></details>`}<//>`
 }
 const openTopic = id => show(close => html`<${Topic} id=${id} close=${close} />`)

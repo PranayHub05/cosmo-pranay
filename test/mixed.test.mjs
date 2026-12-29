@@ -16,7 +16,7 @@ const ALL = [...make(100, 40, 'Deadlock'), ...make(200, 40, 'Trees'), ...make(30
 const bank = { size: ALL.length, years: [2024, 2024], papers: [[...Array(20).fill({ topic: 'Deadlock' }), ...Array(10).fill({ topic: 'Trees' }), ...Array(2).fill({ topic: 'Sorting' })]], about: name => ALL.filter(q => q.topic === name), question: id => byId.get(id) ?? null, words: id => `words ${id}`, pictures: () => ({ q: { width: 10, height: 10 } }) }
 
 function open(db = openDb(':memory:'), t = START) {
-  const c = { t }, store = createStore(db, { clock: () => c.t }), timer = createTimer(store), practice = createPractice({ store, bank, timer }), mixed = createMixed({ store, practice })
+  const c = { t }, store = createStore(db, { clock: () => c.t }), timer = createTimer(store), practice = createPractice({ store, bank, timer }), mixed = createMixed({ store, practice, timer })
   const subject = short => store.subjects().find(s => s.short === short).id, OS = subject('OS'), PDS = subject('PDS'), ALGO = subject('Algo'), topics = id => mixed.test(id).questions.map(q => byId.get(q.id).topic)
   const say = (id, position, answer, seconds = 60) => mixed.answer(id, { position, answer, seconds }), right = q => byId.get(q.id).answer
   return { c, store, timer, practice, mixed, OS, PDS, ALGO, topics, say, right, sessions: () => store.sessions({ from: '2026-12-01', to: '2027-12-31' }), begin: (subjects = [OS, PDS], count = 12, minutes = 30) => mixed.begin({ subjects, count, minutes }).id }
@@ -74,9 +74,10 @@ test('given up at once, it was no test; and one runs at a time', () => {
   assert.deepEqual(mixed.overview().chosen, { subjects: [PDS], count: 4, minutes: 15 }, 'what you chose is there the next time'); store.editSubject(PDS, { archived: true }); assert.ok(!mixed.overview().subjects.some(s => s.id === PDS)); assert.ok(OS)
 })
 
-test('while the clock runs, the time is the clock’s', () => {
-  const { c, timer, begin, mixed, say, right, sessions } = open(); timer.act('start', { kind: 'solve' }); const id = begin(undefined, 4, 20), q = mixed.test(id).questions; say(id, 1, right(q[0])); c.t += 10 * MIN; mixed.end(id); timer.act('stop')
-  assert.deepEqual(sessions().map(s => [s.focus_s, s.amount]).toSorted((a, b) => a[0] - b[0]), [[0, 1], [600, 0]])
+test('a block that runs is written down when a test begins, and only one of them is timed', () => {
+  const { c, timer, begin, mixed, say, right, sessions } = open(); timer.act('start', { kind: 'solve' }); const id = begin(undefined, 4, 20), q = mixed.test(id).questions; say(id, 1, right(q[0])); c.t += 10 * MIN; mixed.end(id)
+  assert.equal(timer.current(), null, 'under a minute: a false start'); assert.deepEqual(sessions().map(s => [s.focus_s, s.amount]), [[600, 1]])
+  timer.act('start', { kind: 'solve' }); c.t += 20 * MIN; const next = begin(undefined, 4, 20); c.t += 5 * MIN; mixed.end(next); assert.deepEqual(sessions().map(s => s.focus_s), [300, 1200, 600])
 })
 
 test('what isn’t possible is said', () => {
@@ -100,7 +101,7 @@ test('practice right after a test counts for its topic, not for the test', () =>
   const { c, store, mixed, practice, begin, say, right, sessions, OS } = open(), id = begin([OS], 4), { questions } = mixed.test(id); c.t += 5 * MIN
   questions.forEach((q, i) => say(id, i + 1, right(q))); mixed.end(id)
   const others = ALL.filter(q => q.topic === 'Deadlock' && q.type === 'one' && !questions.some(x => x.id === q.id)).slice(0, 3); for (const q of others) { c.t += MIN; practice.attempt(q.id, { answer: 'B', seconds: 60 }) }
-  assert.deepEqual(sessions().map(s => [s.note, s.amount, s.focus_s, s.topics[0]?.title]), [['', 3, 180, 'Deadlock'], ['Mixed test', 4, 300, undefined]]); assert.equal(store.topics().find(t => t.title === 'Deadlock').solved, 3)
+  assert.deepEqual(sessions().map(s => [s.note, s.amount, s.focus_s, s.topics[0]?.title]), [['', 3, 180, 'Deadlock'], ['Mixed test', 4, 300, undefined]]); assert.deepEqual((t => [t.solved, t.time.pyqs])(store.topics().find(t => t.title === 'Deadlock')), [3 + 4, 180 + 4 * 60], 'the four of the test, and these')
 })
 
 test('a test whose time ran out while the questions were missing waits for them', () => {
@@ -112,4 +113,12 @@ test('a test whose time ran out while the questions were missing waits for them'
 test('a question tried in Practice while the test ran keeps that result', () => {
   const { c, mixed, practice, begin, say, sessions } = open(), id = begin(), q = mixed.test(id).questions.findIndex(q => q.type === 'one'), about = mixed.test(id).questions[q]
   say(id, q + 1, 'A'); c.t += 5 * MIN; practice.attempt(about.id, { answer: 'B', seconds: 30 }); c.t += MIN; mixed.end(id); assert.equal(practice.question(about.id).state, 'solved'); assert.equal(sessions().length, 2)
+})
+
+test('a cancelled test leaves nothing behind, and its number is not used again', () => {
+  const { c, store, mixed, begin, say, right, sessions } = open(), id = begin(), { questions } = mixed.test(id); questions.forEach((q, i) => say(id, i + 1, right(q))); c.t += 10 * MIN; mixed.cancel(id)
+  assert.deepEqual([mixed.running(), sessions().length, ...['tests', 'test_questions', 'attempts'].map(t => store.db.prepare(`select count(*) n from ${t}`).get().n), mixed.overview().last], [null, 0, 0, 0, 0, null])
+  refuses(() => mixed.cancel(id), /no longer exists/); refuses(() => say(id, 1, 'A'), /no longer exists/)
+  const next = begin(); assert.ok(next > id); refuses(() => mixed.end(id), /no longer exists/); assert.equal(mixed.running().id, next, 'a window that still shows the old one can’t end the new one')
+  say(next, 1, 'A'); c.t += 31 * MIN; refuses(() => mixed.cancel(next), /over already/); assert.equal(sessions().length, 1, 'its time was up: it counts')
 })

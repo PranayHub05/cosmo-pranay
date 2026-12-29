@@ -11,7 +11,7 @@ const LEAST = 60_000
 /** What was tried in these last days comes only when there is nothing else left. */
 const RECENT = 14
 
-export function createMixed({ store, practice, random = Math.random }) {
+export function createMixed({ store, practice, timer = { current: () => null }, random = Math.random }) {
   const { db } = store
   const subjects = () => db.prepare('select id, name, short from subjects where archived = 0 order by position, id').all()
   const topicsOf = ids => db.prepare('select id, name, bank, subject_id from topics where subject_id in (select value from json_each(?))').all(JSON.stringify(ids))
@@ -54,6 +54,10 @@ export function createMixed({ store, practice, random = Math.random }) {
       const since = db.prepare('select min(at) at from attempts where question = ? and at between ? and ?')
       tries.forEach((a, i) => put.run(a.question, topicOf.get(a.about.topic) ?? null, session, (since.get(a.question, t.at, end).at ?? end + 1) - 1, day, a.seconds, a.answer, right[i]))
       db.prepare('update tests set ended_at = ?, session_id = ? where id = ?').run(end, session, t.id)
+      // Each topic gets the time of its questions, also of those left open.
+      const about = db.prepare('update test_questions set topic_id = ? where test_id = ? and question = ? and topic_id is null')
+      for (const a of asked(t.id)) about.run(topicOf.get(practice.bank?.question(a.question)?.topic) ?? null, t.id, a.question)
+      if (session) store.share(session)
     })
   }
 
@@ -69,11 +73,15 @@ export function createMixed({ store, practice, random = Math.random }) {
     need(Array.isArray(ids) && ids.length && ids.every(id => known.has(id)), 'Tick at least one subject.')
     need(Number.isInteger(count) && count >= 1 && count <= MOST_QUESTIONS, `A test has 1 to ${MOST_QUESTIONS} questions.`); need(Number.isInteger(minutes) && minutes >= 1 && minutes <= MOST_MINUTES, `A test takes 1 to ${MOST_MINUTES} minutes.`)
     const ticked = [...new Set(ids)], picked = pick(ticked, count); need(picked.length, 'There are no questions on that.')
-    store.write('mixed', { subjects: ticked, count, minutes })
     return store.together(() => {
-      const id = Number(db.prepare('insert into tests(at, day, limit_s, subjects) values (?, ?, ?, ?)').run(store.now(), store.today(), minutes * 60, JSON.stringify(ticked)).lastInsertRowid), put = db.prepare('insert into test_questions(test_id, position, question) values (?, ?, ?)')
+      // One thing at a time: a block that runs is written down as far as it got. Its playlist or book goes on there afterwards.
+      const before = timer.current() && timer.act('stop').saved
+      // The number of a cancelled test is not used again: a window that still shows that one must not answer for this one.
+      const id = Math.max(db.prepare('select max(id) n from tests').get().n ?? 0, store.read('mixed')?.last ?? 0) + 1
+      store.write('mixed', { subjects: ticked, count, minutes, last: id })
+      db.prepare('insert into tests(id, at, day, limit_s, subjects) values (?, ?, ?, ?, ?)').run(id, store.now(), store.today(), minutes * 60, JSON.stringify(ticked)); const put = db.prepare('insert into test_questions(test_id, position, question) values (?, ?, ?)')
       picked.forEach((q, i) => put.run(id, i + 1, q.id))
-      return { id }
+      return { id, ...(before && { saved: store.session(before.id) }) }
     })
   }
 
@@ -100,6 +108,8 @@ export function createMixed({ store, practice, random = Math.random }) {
     overview, begin, test, answer,
     /** Hands it in, before the time is up or right after. */
     end(id) { const t = row(id); if (t.ended_at == null) { need(!mustWait(t), 'The questions are missing just now. Your answers are kept, and the test is marked once the questions are back in Practice.', 409); finish(t) } return db.prepare('select 1 from tests where id = ?').get(id) ? test(id) : null },
+    /** Gives it up: nothing of it is kept, as if it had never begun. */
+    cancel(id) { running(); need(row(id).ended_at == null, 'That test is over already.', 409); db.prepare('delete from tests where id = ?').run(id) },
     /** For the clock at the top: which test runs, and until when. */
     running() { const t = running(); return t && { id: t.id, ends: endOf(t) } },
   }

@@ -20,6 +20,9 @@ const LEAST = MIN
 /** The computer's clock may be put right by a moment. Further back than this, it was set back. */
 const SET_BACK = 1000
 
+/** A test has a clock of its own, and only one thing is timed at once. */
+const TESTING = 'A mixed test is running. Hand it in or cancel it first.'
+
 /** Time focused so far. */
 export const elapsedOf = (s, now) => (s.pausedAt ?? now) - s.startedAt - (s.paused ?? 0)
 /** Time left; below zero once it has run over. */
@@ -97,7 +100,7 @@ export function createTimer(store) {
     const took = { ended_at: end, focus_s: most ? LONGEST_SESSION : time, lost_s: Math.min(86_400, Math.round((s.paused + s.lost) / 1000)), distractions: s.distractions.length, note: [old ? old.note : s.note, ...parked].filter(Boolean).join('\n') }
     if (s.watched) took.watched = s.watched
     if (old && old.started_at > end) took.started_at = s.startedAt // the computer's clock was set back since
-    const saved = old ? store.saveSession(took, old.id) : store.saveSession({ goal_id: s.goal_id, topic_id: s.topic_id, todo_id: s.todo_id, kind: { review: 'review', solve: 'questions' }[s.kind], source: 'timer', started_at: s.startedAt, ...took })
+    const saved = old ? store.saveSession(took, old.id) : store.saveSession({ goal_id: s.goal_id, topic_id: s.topic_id, todo_id: s.todo_id, kind: { review: 'review', solve: 'questions', other: 'other' }[s.kind], source: 'timer', started_at: s.startedAt, ...took })
     if (s.kind === 'solve') store.takeIn(saved.id, s.startedAt, end)
     return { ...saved, clock, ...(most && { most: LONGEST_SESSION }) }
   }
@@ -114,7 +117,7 @@ export function createTimer(store) {
 
   const actions = {
     start(input, s) {
-      need(s?.phase !== 'focus', 'A session is already running.', 409)
+      need(s?.phase !== 'focus', 'A session is already running.', 409); need(!store.testing(), TESTING, 409)
       const over = s ? Math.max(0, now() - s.startedAt - s.length) : 0, picked = ['todo_id', 'kind', 'goal_id', 'topic_id'].some(k => input[k] !== undefined)
       // The same as before the break, or something else: then nothing of the block before goes along.
       return { state: begin(s && !picked ? { ...input, ...afterReview(s) } : input, s && !picked ? { ...s, topic_id: sameTopic(s) } : null, s && { round: s.round + 1, lost: over }) }
@@ -158,7 +161,7 @@ export function createTimer(store) {
     },
     /** "I'm not done": the block goes on as if the break never began, with whatever was written down about it. */
     back({ minutes: more = 10 }, s) {
-      need(s?.phase === 'break' && s.back, 'There is no block to go back to.', 409)
+      need(s?.phase === 'break' && s.back, 'There is no block to go back to.', 409); need(!store.testing(), TESTING, 409)
       // A video stopped for the break: it goes on when it plays again.
       const was = { ...s.back, id: now(), goesOn: { id: s.session_id, at: s.startedAt, clock: s.clock }, pausedAt: s.back.video ? s.startedAt : null, away: null, seenAt: now() }
       return { state: put({ ...was, length: Math.max(was.length, elapsedOf(was, now()) + minutes(more, 'extra time')) }) }

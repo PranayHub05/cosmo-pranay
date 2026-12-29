@@ -8,7 +8,7 @@ import { Forest } from './forest.js'
 import { Named } from './log.js'
 import { addTask } from './add.js'
 import { Schedule } from './schedule.js'
-import { PARTS, askFor, begin, lecture } from './topic.js'
+import { PARTS, askFor, begin } from './topic.js'
 
 /** What a pick is: one of the three parts of a topic, or a book. */
 const label = t => (t.kind === 'study' ? { book: 'Book', hours: 'Hours' }[t.goal?.kind] : null) ?? PARTS[t.kind]
@@ -85,7 +85,6 @@ export function Today() {
     const t = /^[1-9]$/.test(e.key) && list[Number(e.key) - 1]
     if (t) begin(t)
     else if (e.key === 'a' || e.key === '/') addTask()
-    else if (e.key === 'l') lecture(day.last_lecture)
     else return
     e.preventDefault()
   }
@@ -98,8 +97,8 @@ export function Today() {
       ${day.news && !day.test && html`<${News} ...${day.news} />`}<${Head} day=${day} />
       ${now && html`<${Strip} key=${now.session?.id ?? `t${now.todo.id}`} ...${now} each=${day.each} onDone=${() => writing.set(null)} />`}
       ${list.length > 0 && html`<ol class="picks">${list.map((t, i) => html`<${Pick} key=${t.id} t=${t} n=${i + 1} day=${day} ...${drag(t.id)} />`)}</ol>`}
-      ${first ? html`<p class="first">What will you study? Add a task: a YouTube playlist, a book, notes to go through or questions on a topic. For a lecture from anywhere else, press Lecture.</p>` : !list.length && html`<p class="first">Nothing picked for today yet.</p>`}
-      <div class="row"><${Button} icon="plus" title="Put something on today’s list (a)" onClick=${addTask}>Add task<//><${Button} icon="play" title="A lecture that is in no playlist here: asks for its topic and starts the clock (l)" onClick=${() => lecture(day.last_lecture)}>Lecture<//></div><${Schedule} day=${day} />
+      ${first ? html`<p class="first">What will you study? Add a task: a YouTube playlist, a book, notes to go through or questions on a topic. A lecture from anywhere else is under Other.</p>` : !list.length && html`<p class="first">Nothing picked for today yet.</p>`}
+      <div class="row centre"><${Button} icon="plus" title="Put something on today’s list (a)" onClick=${() => addTask()}>Add task<//></div><${Schedule} day=${day} />
     </td></tr></tbody></table>
     <${Forest} key="under" />`
 }

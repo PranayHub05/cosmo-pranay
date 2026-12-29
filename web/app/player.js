@@ -26,8 +26,10 @@ const running = () => timer.get().state
 let live = null
 /** Pause and go on. With a video here it is the video that does, and the clock with it. */
 export const toggle = () => (live ? live.toggle() : act(running()?.pausedAt ? 'resume' : 'pause'))
-/** Ends the block, once the video has stopped and the last of it is written down. */
-export async function end(action) { await live?.settle(); return act(action) }
+/** Stops the video, and waits until the last of it is written down. */
+export const settle = async () => { await live?.settle() }
+/** Ends the block, once that is done. */
+export async function end(action) { await settle(); return act(action) }
 /** Goes to another video of the playlist, if that is what is playing here. */
 export const play = (goalId, video) => { const here = live && running()?.goal_id === goalId; if (here) live.open(video); return Boolean(here) }
 

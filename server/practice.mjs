@@ -7,11 +7,10 @@ import { need } from './errors.mjs'
 import { DEFAULT_CUTS, describe } from './memory.mjs'
 import { turns } from './calendar.mjs'
 import { addDays } from './days.mjs'
+import { LONGEST_QUESTION } from './store.mjs'
 
 /** Tries at one topic with less than this between them are one sitting, and so one session. */
 const SITTING = 30 * 60_000
-/** A question left open longer than this was left lying: no more of it counts as study. */
-const LONGEST = 30 * 60
 
 /** Questions that come back get up to this share of a usual day, so that notes, lectures and new questions keep theirs. */
 const SHARE = 0.2
@@ -96,7 +95,7 @@ export function createPractice({ store, bank, timer = { current: () => null } })
       return { id, topic: bank.question(id).topic, due: last.correct ? due : addDays(last.day, 1), wrong: !last.correct, rank: recall - (last.correct ? 0 : 1), again: last.day === today && first < today }
     })
     // Up to yesterday, so that a day keeps its measure while you work through it.
-    const repeats = db.prepare('select a.seconds from attempts a where a.day < ? and exists (select 1 from attempts b where b.question = a.question and b.day < a.day) order by a.at desc limit ?').all(today, TIMED).map(r => Math.min(r.seconds, LONGEST))
+    const repeats = db.prepare('select a.seconds from attempts a where a.day < ? and exists (select 1 from attempts b where b.question = a.question and b.day < a.day) order by a.at desc limit ?').all(today, TIMED).map(r => Math.min(r.seconds, LONGEST_QUESTION))
     const each = (ASSUMED * USUAL_REPEAT + repeats.reduce((a, b) => a + b, 0)) / (ASSUMED + repeats.length), room = Math.max(LEAST, Math.round(usual * SHARE / each))
     const day = turns(list, { today, studyDays: s.studyDays, room, done: list.filter(q => q.again).length, recall: q => q.rank })
     known = { key, list: list.map(q => ({ ...q, day: day.get(q.id), each })) }
@@ -126,7 +125,7 @@ export function createPractice({ store, bank, timer = { current: () => null } })
   /** Until when the time is counted already: by the running clock, up to a pause, or by the last session it wrote. A question opened in a block and answered in the break counts once. */
   function counted(now) {
     const s = timer.current()
-    return s?.phase === 'focus' ? s.pausedAt ?? now : db.prepare("select max(ended_at) at from sessions where source = 'timer' and ended_at <= ?").get(now).at ?? 0
+    return s?.phase === 'focus' ? s.pausedAt ?? now : db.prepare("select max(ended_at) at from sessions where source = 'timer' and focus_s > 0 and ended_at <= ?").get(now).at ?? 0
   }
 
   /** A try: is it right, and the time it took as study. Tries that follow each other on a topic are one session. While the clock runs the time is the clock's, and only the result counts here. */
@@ -135,13 +134,14 @@ export function createPractice({ store, bank, timer = { current: () => null } })
     const asked = find(id), said = String(answer ?? '').trim(), took = Math.round(Number(seconds))
     need(said, 'Choose an answer first.'); need(asked.type !== 'written' || ['Solved', 'Failed'].includes(said), 'Mark it as solved or failed.')
     need(Number.isInteger(took) && took >= 0 && took < 86_400, 'That is not a time.')
-    const correct = Number(isRight(asked, said)), now = store.now(), about = topics().find(t => t.bank === asked.topic)?.id ?? null, focus = Math.min(took, LONGEST, Math.round((now - counted(now)) / 1000))
+    const correct = Number(isRight(asked, said)), now = store.now(), about = topics().find(t => t.bank === asked.topic)?.id ?? null, focus = store.testing() ? 0 : Math.min(took, LONGEST_QUESTION, Math.round((now - counted(now)) / 1000)) // a test's own clock has the time already
     const last = db.prepare('select a.topic_id, a.at, s.id, s.focus_s, s.amount, s.correct, exists(select 1 from tests where session_id = s.id) test from attempts a join sessions s on s.id = a.session_id order by a.at desc, a.id desc limit 1').get()
     const same = last && !last.test && last.topic_id === about && now - focus * 1000 - last.at < SITTING && (last.focus_s > 0) === (focus > 0), todo = !same && store.todos().find(t => t.kind === 'solve' && t.topic_id === about)
     const session = store.saveSession(same ? { focus_s: last.focus_s + focus, amount: last.amount + 1, correct: (last.correct ?? 0) + correct, ended_at: now }
       : { topic_id: about, kind: 'questions', source: 'timer', started_at: now - focus * 1000, ended_at: now, focus_s: focus, amount: 1, correct, ...(todo && { todo_id: todo.id, goal_id: todo.goal_id }) }, same ? last.id : null).id
     if (same) timer.longer?.(session, focus)
     db.prepare('insert into attempts(question, topic_id, session_id, at, day, seconds, answer, correct) values (?, ?, ?, ?, ?, ?, ?, ?)').run(id, about, session, now, store.today(), took, said, correct)
+    store.share(session)
     return { correct: Boolean(correct), answer: asked.answer, solution: asked.solution, seconds: took }
   }
 

@@ -11,7 +11,7 @@ const PERIODS = [['30', '30 days'], ['90', '90 days'], ['365', 'Year'], ['0', 'A
 const PIECES = [['yours', 'Right'], ['slow', 'Out of time', 'You could solve them, but would not get to them'], ['forgotten', 'Forgotten', 'You could solve them if you remembered the topic'], ['wrong', 'Wrong', 'On topics with 5 PYQs or more, going by your results'], ['untested', 'Not tested', 'On topics you know, with fewer than 5 PYQs solved'], ['unstudied', 'Not studied', 'On topics you have not been through']]
 /** From the most settled to the least. */
 const RIPE = [['ready', 'Exam-ready'], ['mature', 'Mature'], ['young', 'Young'], ['learned', 'Just learned'], ['none', 'Not started']]
-const HOURS = [['learn', 'Lectures and books'], ['review', 'Notes'], ['practice', 'PYQs']], ANSWERS = [['right', 'Right'], ['wrong', 'Wrong']]
+const HOURS = [['lecture', 'Lectures'], ['book', 'Books'], ['review', 'Notes'], ['practice', 'PYQs']], ANSWERS = [['right', 'Right'], ['wrong', 'Wrong']]
 
 const some = (x, digits = 0) => (x == null ? '–' : number(x, digits)), spread = ({ low, high }, digits, unit = '') => (low == null ? '–' : `${number(low, digits)}–${number(high, digits)}${unit}`), hoursOf = x => `${number(x, 1)} h`
 const month = (day, style) => new Intl.DateTimeFormat(locale, { month: style, ...(style === 'long' && { year: 'numeric' }), timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`))

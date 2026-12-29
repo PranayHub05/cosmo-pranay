@@ -18,7 +18,10 @@ const SIGNS = {
 /** For a subject of your own. */
 const OWN = ['M6 23l9-14 11 9', [[6, 23], [15, 9], [26, 18]]]
 
+/** Each subject has a hue of its own. They lie evenly around the colour wheel, and those that stand below each other in a list lie far apart. */
+const hueOf = subject => { const n = Object.keys(SIGNS).indexOf(subject.short); return (265 + 131 * (n >= 0 ? n : subject.subject_id ?? subject.id ?? 0)) % 360 }
+
 export function Sign({ subject, size = 32 }) {
   const [lines, stars] = Object.hasOwn(SIGNS, subject.short) ? SIGNS[subject.short] : OWN
-  return html`<svg class="sign" width=${size} height=${size} viewBox="0 0 32 32" aria-hidden="true"><path d=${lines} />${stars.map(([x, y, r = 2.2]) => html`<circle cx=${x} cy=${y} r=${r} />`)}</svg>`
+  return html`<svg class="sign" style=${`--hue:${hueOf(subject)}`} width=${size} height=${size} viewBox="0 0 32 32" aria-hidden="true"><path d=${lines} />${stars.map(([x, y, r = 2.2]) => html`<circle cx=${x} cy=${y} r=${r} />`)}</svg>`
 }

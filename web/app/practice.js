@@ -2,7 +2,7 @@
 import { api, changed, classes, clock, go, html, number, percent, s, shared, useData, useEffect, useRef, useState, whenOf } from './lib.js'
 import { Button, Choice, Empty, Icon, Meter, attempt, failed, typing } from './ui.js'
 import { Sign } from './signs.js'
-import { Body, LEVEL, choosing, kindOf, letterOf, nameOf, numberOf, reveal } from './question.js'
+import { Above, Body, LEVEL, choosing, kindOf, letterOf, nameOf, numberOf, reveal } from './question.js'
 import { Framed } from './side.js'
 import { Setup, Test } from './mixed.js'
 
@@ -130,7 +130,7 @@ function Solve({ id, topic, subject }) {
   if (!list || !q) return null
   among(topic, id, arranged(list.questions, { ...view.get(), show: 'all' }).map(q => q.id))
   const at = run.ids.indexOf(id), to = n => run.ids[n] && (() => go(`/practice/${subject}/${topic}/${run.ids[n]}`))
-  return html`<${Path}> · <a href=${`#/practice/${subject}`}>${list.subject}</a> · <a href=${`#/practice/${subject}/${topic}`}>${list.title}</a> <span class="faint">· ${at + 1} of ${run.ids.length}</span><//>
+  return html`<${Above} to=${`#/practice/${subject}/${topic}`} back="All questions"><${Path}> · <a href=${`#/practice/${subject}`}>${list.subject}</a> · <a href=${`#/practice/${subject}/${topic}`}>${list.title}</a> <span class="faint">· ${at + 1} of ${run.ids.length}</span><//><//>
     <${Question} key=${id} q=${q} onNext=${to(at + 1)} onBack=${to(at - 1)} onList=${() => go(`/practice/${subject}/${topic}`)} />`
 }
 
@@ -143,7 +143,7 @@ function Again({ id }) {
   if (!ids || !q) return null
   among('again', id, ids)
   const at = run.ids.indexOf(id), to = n => run.ids[n] && (() => go(`/practice/again/${run.ids[n]}`))
-  return html`<${Path}> <span class="faint"> · To solve again · ${at + 1} of ${run.ids.length}</span><//><${Question} key=${id} q=${q} onNext=${to(at + 1)} onBack=${to(at - 1)} onList=${() => go('/')} last="Back to today" />`
+  return html`<${Above} to="#/" back="Back to today"><${Path}> <span class="faint"> · To solve again · ${at + 1} of ${run.ids.length}</span><//><//><${Question} key=${id} q=${q} onNext=${to(at + 1)} onBack=${to(at - 1)} onList=${() => go('/')} last="Back to today" />`
 }
 
 /** The questions are GATE Overflow's, so Cosmo doesn't bring them along: it gets the books from them and cuts the questions out here. */

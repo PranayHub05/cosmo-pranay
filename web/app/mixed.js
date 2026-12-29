@@ -1,9 +1,12 @@
 // A mixed test: tick subjects, set how many questions and how long, and answer them against the clock. The questions, your answers and the time are kept by
 // Cosmo's program (server/mixed.mjs), so a test survives a closed window, and what is right gets here only when it is over.
 import { api, changed, classes, clock, duration, go, html, number, s, useData, useEffect, useRef, useState, whenOf } from './lib.js'
-import { Button, Empty, Field, Icon, Num, ask, attempt, closeAll, failed, typing } from './ui.js'
+import { Button, Empty, Field, Icon, Num, ask, attempt, closeAll, failed, toast, typing } from './ui.js'
+import { settle } from './player.js'
+import { sort } from './session.js'
+import { PARTS } from './topic.js'
 import { Sign } from './signs.js'
-import { Body, LEVEL, choosing, kindOf, letterOf, nameOf, reveal } from './question.js'
+import { Above, Body, LEVEL, choosing, kindOf, letterOf, nameOf, reveal } from './question.js'
 import { Framed } from './side.js'
 
 /** The exam: 65 questions in three hours. */
@@ -19,7 +22,7 @@ export function Setup() {
   if (data.running) return html`${head}<div class="notice"><p>A test is running.</p><div class="row"><${Button} kind="main big" icon="play" onClick=${() => go(`/practice/test/${data.running}`)}>Go on with it<//></div></div>`
   const v = mine ?? data.chosen, put = more => set({ ...v, ...more }), ticked = new Set(v.subjects), all = ticked.size === data.subjects.length, there = data.subjects.filter(x => ticked.has(x.id)).reduce((n, x) => n + x.total, 0)
   const flip = id => put({ subjects: data.subjects.map(x => x.id).filter(x => ticked.has(x) !== (x === id)) }), ready = ticked.size > 0 && v.count >= 1 && v.minutes >= 1
-  const start = async e => { e.preventDefault(); if (!ready || busy) return; setBusy(true); const out = await attempt('POST', '/practice/tests', { subjects: v.subjects, count: v.count, minutes: v.minutes }); setBusy(false); if (out) go(`/practice/test/${out.id}`) }
+  const start = async e => { e.preventDefault(); if (!ready || busy) return; setBusy(true); await settle(); const out = await attempt('POST', '/practice/tests', { subjects: v.subjects, count: v.count, minutes: v.minutes }); setBusy(false); if (!out) return; if (out.saved) toast(`${out.saved.kind === 'book' ? 'Book' : PARTS[sort(out.saved)]} stopped, and ${duration(out.saved.focus_s)} saved. Go on with it after the test.`); go(`/practice/test/${out.id}`) }
   return html`${head}<form class="setup" onSubmit=${start}>
     <fieldset class="choose" aria-label="Subjects">
       <label class="all"><input type="checkbox" checked=${all} ref=${el => { if (el) el.indeterminate = ticked.size > 0 && !all }} onChange=${() => put({ subjects: all ? [] : data.subjects.map(x => x.id) })} /><b>All subjects</b></label>
@@ -66,6 +69,12 @@ function Running({ t, onOver }) {
   const q = qs[i], to = k => { if (k >= 0 && k < qs.length) { send(i); setI(k); scrollTo(0, 0) } }, open = said.filter(x => !x.trim()).length
   const say = x => { const next = said.with(i, x); setSaid(next); now.current.said = next; clearTimeout(soon.current); if (q.type === 'number') soon.current = setTimeout(send, 400, i); else send(i) }
   const hand = async () => { const left = until.current - Date.now(); if (await ask('Hand in the test?', { yes: 'Hand in', no: 'Go on', text: open ? `${open} question${open === 1 ? ' has' : 's have'} no answer yet.` : `There ${left < 90_000 ? 'is a minute' : `are ${duration(left / 1000)}`} left.` })) end() }
+  const cancel = async () => {
+    const given = qs.length - open
+    if (!await ask('Cancel the test?', { yes: 'Cancel the test', no: 'Go on', danger: true, text: `Nothing of it is kept${given ? `: not your ${given === 1 ? 'answer' : `${given} answers`}, and not the time` : ''}.` }) || over.current) return
+    over.current = true; clearTimeout(soon.current)
+    if (await attempt('DELETE', `/practice/tests/${t.id}`, null, 'The test is cancelled.')) onOver(null); else over.current = false
+  }
   const keys = useRef(); keys.current = e => {
     const letter = q.gone ? null : letterOf(q, e.key)
     if (letter) say(choosing(q, said[i], letter, true)); else if (e.key === 'ArrowRight' || (e.key === 'Enter' && !e.target.closest?.('a, button:not(.option)'))) to(i + 1); else if (e.key === 'ArrowLeft') to(i - 1); else return
@@ -74,7 +83,7 @@ function Running({ t, onOver }) {
   useEffect(() => { const f = e => { if (!typing(e) && !e.repeat && !document.querySelector('dialog[open]')) keys.current(e) }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [])
   const field = useRef(); useEffect(() => { field.current?.focus() }, [i])
   return html`<article class="question"><div class="question-head"><p><b>Question ${i + 1}</b><span class="faint"> of ${qs.length}${kindOf(q)}</span></p>
-      <span class="stopwatch" role="timer" aria-label="Time left">${clock(Math.max(0, left))}</span><${Button} onClick=${hand}>Hand in<//></div>
+      <span class="stopwatch" role="timer" aria-label="Time left">${clock(Math.max(0, left))}</span><span class="row"><${Button} kind="quiet" onClick=${cancel}>Cancel test<//><${Button} onClick=${hand}>Hand in<//></span></div>
     ${q.gone ? html`<p class="faint">This question is not in your books any more.</p>` : html`<${Body} key=${q.id} q=${q} said=${said[i]} say=${q.type === 'number' ? say : l => say(choosing(q, said[i], l, true))} field=${field} enter=${() => to(i + 1)} />`}
     <div class="test-foot"><${Button} icon="left" title="The question before (←)" aria-label="The question before" disabled=${i === 0} onClick=${() => to(i - 1)} />
       <ol class="numbers" aria-label="All questions">${qs.map((x, k) => html`<li key=${k}><button type="button" class=${classes(said[k].trim() && 'given')} aria-current=${k === i ? 'step' : null} aria-label=${`Question ${k + 1}, ${said[k].trim() ? 'answered' : 'no answer yet'}`} onClick=${() => to(k)}>${k + 1}</button></li>`)}</ol>
@@ -98,7 +107,7 @@ function Look({ t, at }) {
   useEffect(() => { const f = e => { if (!e.repeat) keys.current(e) }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [])
   if (!q) return html`<${Empty} title="That question is not in the test"><p><a href=${`#/practice/test/${t.id}`}>Back to the test</a></p><//>`
   const right = q.state === 'solved'
-  return html`<p class="path"><a href="#/practice/test">Mixed test</a> · <a href=${`#/practice/test/${t.id}`}>${t.right} of ${t.count} right</a> <span class="faint">· ${i + 1} of ${list.length}</span></p>
+  return html`<${Above} to=${`#/practice/test/${t.id}`} back="Back to the test"><p class="path"><a href="#/practice/test">Mixed test</a> · <a href=${`#/practice/test/${t.id}`}>${t.right} of ${t.count} right</a> <span class="faint">· ${i + 1} of ${list.length}</span></p><//>
     <article class="question"><div class="question-head"><p><b>${nameOf(q)}</b><span class="faint">${kindOf(q)} · ${q.topic}</span></p><span class=${`level l${q.level}`}>${LEVEL[q.level]}</span><span class="stopwatch" aria-label="Your time">${clock(q.seconds * 1000)}</span></div>
       <${Body} key=${q.id} q=${q} said=${q.said} rights=${{ correct: right, letters: q.answer.split(';') }} />
       <div class="question-foot"><p class=${right ? 'right' : q.said ? 'wrong' : 'faint'}>${STATES[q.state][0] && html`<${Icon} name=${STATES[q.state][0]} />`}<span><b>${STATES[q.state][1]}</b>${right ? '.' : `. The answer is ${reveal(q.type, q.answer)}.`}</span></p><a href=${q.solution} target="_blank" rel="noreferrer">How it is solved</a>

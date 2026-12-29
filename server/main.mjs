@@ -41,7 +41,7 @@ export async function start({ data, bank, copies: folder = join(data, 'backups')
   const copies = demo ? null : createCopies({ db, store, file, folder, beside: join(data, 'backups') }), daily = copies && setInterval(copies.keep, HOUR).unref()
   const version = createVersion(store, { version: about.version, first })
   copies?.keep(); desk?.theme(store.settings().theme); desk?.updates(store.settings().updates)
-  const timer = createTimer(store), practice = createPractice({ store, bank: questions, timer }), mixed = createMixed({ store, practice }), books = createBooks({ file: bank, folder: join(data, 'books'), practice })
+  const timer = createTimer(store), practice = createPractice({ store, bank: questions, timer }), mixed = createMixed({ store, practice, timer }), books = createBooks({ file: bank, folder: join(data, 'books'), practice })
   const web = createWeb({ store, weather, forest: createForest(store, weather), timer, practice, mixed, books, copies, version, desk }), at = await listen(web, port)
   mixed.running() // one whose time ran out while Cosmo was closed is written down now
   return {

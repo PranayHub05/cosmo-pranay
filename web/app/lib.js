@@ -1,8 +1,8 @@
 // What every screen uses: asking the server, staying up to date, moving between screens, and putting numbers into words.
 import { html, render } from 'htm/preact'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useCallback, useEffect, useErrorBoundary, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 
-export { html, render, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState }
+export { html, render, useCallback, useEffect, useErrorBoundary, useLayoutEffect, useMemo, useRef, useState }
 
 /** Whether this is the app's own window, and not a browser. */
 export const inApp = navigator.userAgent.includes(' Electron/')

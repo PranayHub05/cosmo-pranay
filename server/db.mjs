@@ -174,6 +174,34 @@ export const MIGRATIONS = [
     question integer not null, answer text not null default '', seconds integer not null default 0 check (seconds >= 0),
     primary key (test_id, position)) strict, without rowid;
   `,
+  `
+  -- Questions of several topics in one session, as in a mixed test: each topic has a share of it, the seconds spent on its questions and how they went.
+  -- Without seconds a row is what the session itself is about: it has all that the shares leave over.
+  alter table session_topics add column seconds integer check (seconds >= 0);
+  alter table session_topics add column amount integer check (amount >= 0);
+  alter table session_topics add column correct integer check (correct >= 0);
+  alter table test_questions add column topic_id integer references topics(id) on delete set null;
+  update test_questions set topic_id = (select a.topic_id from tests t join attempts a on a.session_id = t.session_id where t.id = test_questions.test_id and a.question = test_questions.question);
+
+  -- What was solved so far gets its shares too, from its tries.
+  insert into session_topics(session_id, topic_id, seconds, amount, correct)
+    with parts as (select a.session_id, a.topic_id, sum(min(a.seconds, 1800)) seconds, count(*) amount, sum(a.correct) correct from attempts a join sessions s on s.id = a.session_id and s.kind = 'questions'
+      where a.topic_id is not null and not exists (select 1 from session_topics st where st.session_id = a.session_id and st.topic_id = a.topic_id) group by a.session_id, a.topic_id)
+    select p.session_id, p.topic_id, cast(p.seconds * min(1.0, 1.0 * s.focus_s / max(1, (select sum(seconds) from parts o where o.session_id = p.session_id))) as integer), p.amount, p.correct from parts p join sessions s on s.id = p.session_id;
+  `,
+  `
+  -- A pick may be something else you do for a topic. A list of kinds can't be added to, so the table is built anew with the same picks in it.
+  create table todos2(
+    id integer primary key, day text not null, position integer not null default 0,
+    kind text not null check (kind in ('study', 'review', 'solve', 'other')),
+    topic_id integer references topics(id) on delete cascade,
+    goal_id integer references goals(id) on delete cascade,
+    created_at integer not null) strict;
+  insert into todos2 select id, day, position, kind, topic_id, goal_id, created_at from todos;
+  drop table todos;
+  alter table todos2 rename to todos;
+  create index todos_day on todos(day);
+  `,
 ]
 
 /** What must never get less when a file is brought up to date. A table that a version didn't have yet counts as empty. */

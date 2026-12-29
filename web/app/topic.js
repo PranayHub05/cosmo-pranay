@@ -5,8 +5,8 @@ import { Dialog, Icon, attempt, failed, show } from './ui.js'
 import { act } from './timer-client.js'
 import { find } from './find.js'
 
-/** The three things to do for a topic, in the order they are done. */
-export const PARTS = { study: 'Lecture', review: 'Notes', solve: 'PYQs' }
+/** The things to do for a topic, in the order they are done, and anything else. */
+export const PARTS = { study: 'Lecture', review: 'Notes', solve: 'PYQs', other: 'Other' }
 
 /** Puts something on today's list. */
 export const pick = (kind, { topic_id = null, goal_id = null }) => attempt('POST', '/todos', { kind, topic_id, goal_id })
@@ -70,8 +70,6 @@ export async function startOn(kind, { goal, topic_id: known, ...ask }) {
   const topic_id = known ?? await (goal ? askFor(goal) : askTopic(ask)), t = topic_id !== undefined && await pick(kind, goal ? { goal_id: goal.id } : { topic_id })
   if (t) act('start', { todo_id: t.id, topic_id })
 }
-/** A lecture that is in no playlist here. `last` is the topic of the one before it. */
-export const lecture = last => startOn('study', { title: QUESTION.playlist, note: 'From anywhere: a class, a single video, another site.', last })
 
 /** The topic something is about. A tap asks for another. */
 export function TopicButton({ value, goal, none = 'Choose a topic', onChange, class: name }) {

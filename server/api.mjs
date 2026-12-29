@@ -78,6 +78,7 @@ export function routes({ store, forest, weather, timer, practice = null, mixed =
   on('POST', '/practice/tests', ({ body }) => mixed.begin(body))
   on('GET', '/practice/tests/:id', ({ id }) => mixed.test(id))
   on('POST', '/practice/tests/:id', ({ id, body }) => mixed.answer(id, body))
+  on('DELETE', '/practice/tests/:id', ({ id }) => mixed.cancel(id))
   on('POST', '/practice/tests/:id/end', ({ id }) => mixed.end(id))
   on('GET', '/practice/topics/:id', ({ id }) => practice.topic(id))
   on('GET', '/practice/questions/:id', ({ id }) => practice.question(id))

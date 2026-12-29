@@ -1,7 +1,7 @@
 // "Add task": which kind it is, what it comes from, which topic it covers. Then it is on today's list. New playlists and
 // books are made here, too.
 import { api, change, duration, html, number, useData, useEffect, useRef, useState } from './lib.js'
-import { Dialog, Icon, Num, attempt, failed, known, show } from './ui.js'
+import { Button, Dialog, Icon, Num, attempt, failed, known, show } from './ui.js'
 import { find } from './find.js'
 import { Combo, QUESTION, TopicSearch, pick } from './topic.js'
 
@@ -43,29 +43,35 @@ function New({ kind, name, url = '', subjects, onAdded }) {
 }
 
 /** Which playlist or book: one you have, or a new one. */
-function Source({ kind, last, onPick }) {
+function Source({ kind, onPick }) {
   const goals = (useData('/goals?status=active').data ?? []).filter(g => g.kind === kind && g.plan.remaining > 0), subjects = (useData('/subjects').data ?? []).filter(x => !x.archived), [making, setMaking] = useState(null)
   if (making?.url && !making.byHand) return html`<${Playlist} url=${making.url} subjects=${subjects} onAdded=${onPick} onByHand=${() => setMaking({ ...making, byHand: true })} />`
   if (making) return html`<${New} kind=${kind} name=${making.name ?? ''} url=${making.url} subjects=${subjects} onAdded=${onPick} />`
   const left = g => (kind === 'book' ? `${number(g.plan.remaining)} pages left` : `${duration(g.plan.remaining)} left`), book = kind === 'book'
   const rows = said => [...(said ? find(goals, said, g => ({ name: g.title, more: g.author })) : goals).slice(0, 7).map(g => ({ key: g.id, name: g.title, tag: left(g), take: () => onPick(g) })),
-    ...(said ? [{ key: 'new', name: `Add “${said}” as a new ${kind}`, plain: true, take: () => setMaking({ name: said }) }] : book ? [] : [{ key: 'none', name: 'A lecture that is in no playlist', plain: true, take: () => onPick({ id: null, title: 'A lecture that is in no playlist', last_topic: last }) }])]
+    ...(said ? [{ key: 'new', name: `Add “${said}” as a new ${kind}`, plain: true, take: () => setMaking({ name: said }) }] : [])]
   return html`<${Combo} label=${book ? 'Which book?' : 'Which playlist?'} placeholder=${book ? 'Choose one, or type the name of a new book' : 'Choose one, or paste the link of a new playlist'} rows=${rows} onTyped=${text => isLink(text) && setMaking({ url: text.trim() })} />`
 }
 
-const KINDS = [['playlist', 'Playlist', 'playlist'], ['review', 'Notes', 'note'], ['book', 'Book', 'book'], ['solve', 'PYQs', 'questions']]
-const ASKS = { playlist: QUESTION.playlist, book: 'Which topic does it cover?', review: 'Notes on which topic?', solve: QUESTION.questions }
+const KINDS = [['playlist', 'Playlist', 'playlist'], ['review', 'Notes', 'note'], ['book', 'Book', 'book'], ['solve', 'PYQs', 'questions'], ['other', 'Other', 'hours']]
+const ASKS = { playlist: QUESTION.playlist, book: 'Which topic does it cover?', review: 'Notes on which topic?', solve: QUESTION.questions, other: 'Which topic is it for?' }
 
-function Adding({ close }) {
-  const [kind, setKind] = useState(null), [goal, setGoal] = useState(null), day = useData('/today').data, sourced = kind === 'playlist' || kind === 'book'
-  const choose = k => { setKind(k); setGoal(null) }, add = async topic_id => { if (await pick(sourced ? 'study' : kind, { topic_id, goal_id: goal?.id ?? null })) close() }
+/** `kind` and `topic_id` are given where they are known already: then only the book or the playlist is asked for. */
+function Adding({ close, kind: asked = null, topic_id: about = null }) {
+  const [kind, setKind] = useState(asked), [goal, setGoal] = useState(null), [other, setOther] = useState(null), day = useData('/today').data, sourced = kind === 'playlist' || kind === 'book'
+  const choose = k => { setKind(k); setGoal(null); setOther(null) }, add = async (topic_id, from = goal) => { if (await pick(sourced ? 'study' : kind, { topic_id, goal_id: from?.id ?? null })) close() }
+  // Something else for a topic: a lecture from anywhere is one all the same.
+  const put = async kind => { if (await pick(kind, { topic_id: other })) close() }, topics = (useData('/subjects').data ?? []).flatMap(s => s.topics)
   const digit = e => { const k = !/^(INPUT|SELECT)$/.test(e.target.tagName) && KINDS[Number(e.key) - 1]; if (k) { e.preventDefault(); choose(k[0]) } }
   // Notes are offered as the scheduler has them in line: today's, then those of the next days.
   const inLine = [...(day?.scheduled.notes ?? []), ...(day?.topics.later ?? [])].map(t => [t.id, known(t).toLowerCase()])
-  return html`<${Dialog} class="ask" title="Add task" onClose=${close}><div class="adding-task" onKeyDown=${digit}>
-    <div class="kinds" role="radiogroup" aria-label="What kind of task">${KINDS.map(([k, name, icon], i) => html`<button key=${k} type="button" role="radio" aria-checked=${k === kind} autofocus=${i === 0} title=${`${name} (${i + 1})`} onClick=${() => choose(k)}><${Icon} name=${icon} size=${22} />${name}</button>`)}</div>
-    ${sourced && !goal && html`<${Source} key=${kind} kind=${kind} last=${day?.last_lecture} onPick=${setGoal} />`}
+  return html`<${Dialog} class="ask" title=${about == null ? 'Add task' : 'Which book?'} onClose=${close}><div class="adding-task" onKeyDown=${about == null ? digit : null}>
+    ${about == null && html`<div class="kinds" role="radiogroup" aria-label="What kind of task">${KINDS.map(([k, name, icon], i) => html`<button key=${k} type="button" role="radio" aria-checked=${k === kind} autofocus=${i === 0} title=${`${name} (${i + 1})`} onClick=${() => choose(k)}><${Icon} name=${icon} size=${22} />${name}</button>`)}</div>`}
+    ${sourced && !goal && html`<${Source} key=${kind} kind=${kind} onPick=${g => (about != null ? add(about, g) : setGoal(g))} />`}
     ${sourced && goal && html`<p class="chosen"><b>${goal.title}</b><button type="button" class="linkish" onClick=${() => setGoal(null)}>Change</button></p>`}
-    ${kind && (!sourced || goal) && html`<p class="asks">${ASKS[kind]}</p><${TopicSearch} key=${`${kind}${goal?.id}`} label=${ASKS[kind]} subject=${goal?.subject_id} last=${kind === 'solve' ? day?.last_solved : goal?.last_topic} first=${kind === 'review' && inLine.length ? inLine : null} onPick=${add} />`}</div><//>`
+    ${other && html`<p class="chosen"><b>${topics.find(t => t.id === other)?.title}</b><button type="button" class="linkish" onClick=${() => setOther(null)}>Change</button></p>
+      <p class="asks">Is it a lecture outside YouTube?</p><div class="row"><${Button} kind="main" autofocus onClick=${() => put('study')}>Yes, a lecture<//><${Button} onClick=${() => put('other')}>No, something else<//></div>
+      <p class="hint">A lecture counts as the topic’s lecture time. Anything else only shows in the topic’s history.</p>`}
+    ${kind && (!sourced || goal) && !other && html`<p class="asks">${ASKS[kind]}</p><${TopicSearch} key=${`${kind}${goal?.id}`} label=${ASKS[kind]} subject=${goal?.subject_id} last=${kind === 'solve' ? day?.last_solved : kind === 'other' ? day?.last_lecture : goal?.last_topic} first=${kind === 'review' && inLine.length ? inLine : null} onPick=${id => (kind === 'other' ? setOther(id) : add(id))} />`}</div><//>`
 }
-export const addTask = () => show(close => html`<${Adding} close=${close} />`)
+export const addTask = known => show(close => html`<${Adding} close=${close} ...${known} />`)

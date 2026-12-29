@@ -25,8 +25,8 @@ export function agenda(store, again = null) {
   const book = g => { const from = g.plan.off ? null : g.plan.nextAt; return { ...source(g), short: short.get(g.subject_id) ?? null, from, to: from && Math.min(g.total, from + Math.max(1, Math.round(part.get(g.id) * g.plan.pace / 3600)) - 1) } }
   return {
     now: store.now(), today, exam: s.examDay ? { name: s.examName, day: s.examDay, days: daysBetween(today, s.examDay) } : null,
-    list, topics: { started: topics.filter(t => t.startedDay === today && !(t.lastDay < today)).map(t => ({ ...brief(t), seconds: t.lectures })), review, done, later },
+    list, topics: { started: topics.filter(t => t.startedDay === today && !(t.lastDay < today)).map(t => ({ ...brief(t), seconds: t.time.lecture + t.time.book })), review, done, later },
     scheduled: { lectures: left('playlist').map(lecture), notes, books: left('book').map(book), again: again && { count: again.questions.length, wrong: again.wrong, seconds: again.seconds } }, each: Math.round(each), last_lecture: store.lastTopic(), last_solved: store.lastSolved(),
-    done: did.reduce((n, x) => n + x.focus_s, 0), usual: Math.round(usual), target,
+    done: did.reduce((n, x) => n + (x.kind === 'other' ? 0 : x.focus_s), 0), usual: Math.round(usual), target,
   }
 }
