@@ -4,8 +4,12 @@ import { useCallback, useEffect, useErrorBoundary, useLayoutEffect, useMemo, use
 
 export { html, render, useCallback, useEffect, useErrorBoundary, useLayoutEffect, useMemo, useRef, useState }
 
-/** Whether this is the app's own window, and not a browser. */
-export const inApp = navigator.userAgent.includes(' Electron/')
+/** Whether this is a phone. In a browser `?phone` behind the address shows Cosmo as it is there. */
+export const phone = navigator.userAgent.includes('CosmoPhone') || globalThis.location?.search === '?phone'
+/** What Cosmo runs on, where a sentence has to name it. */
+export const device = phone ? 'phone' : 'computer'
+/** Whether this is an app's own window, and not a browser. */
+export const inApp = /Electron\/|CosmoPhone/.test(navigator.userAgent)
 
 // ---- the server
 

@@ -24,7 +24,7 @@ const LIBS = {
 }
 
 /** `copies`, `books`, `version` and `desk` are there when Cosmo runs with files of its own: see main.mjs. */
-export function routes({ store, forest, weather, timer, practice = null, mixed = null, books = null, copies = null, version = null, desk = null, fetch = globalThis.fetch }) {
+export function routes({ store, forest, weather, timer, practice = null, mixed = null, books = null, copies = null, version = null, desk = null, phone = false, fetch = globalThis.fetch }) {
   const list = [], on = (method, path, work) => list.push({ method, path: new RegExp(`^/api${path.replace(':id', '(?<id>\\d{1,15})')}$`), work })
   const atDesk = () => { need(desk, 'Only the app can do that.', 409); return desk }
   const read = async (url, item) => fetchPlaylist(url, { apiKey: store.settings().youtubeKey, fetch, ...item })
@@ -111,9 +111,16 @@ export function routes({ store, forest, weather, timer, practice = null, mixed =
   /** Somebody wants to know now. The app fetches what is new right away, if it may. */
   on('POST', '/update/check', async () => { need(version, 'Only Cosmo itself can do that.', 409); const found = await version.check(fetch), coming = Boolean(desk && found.latest && !found.ready && store.settings().updates); if (coming) desk.look(); return { ...found, coming } })
   on('POST', '/update/seen', () => version?.seen())
-  on('GET', '/data', () => ({ version: about.version, app: Boolean(desk), ...copies?.state() }))
+  on('GET', '/data', () => ({ version: about.version, app: Boolean(desk), ...(phone && { phone }), ...copies?.state() }))
   on('POST', '/data/open', ({ body }) => atDesk().open(body.what === 'copies' ? copies.folder() : copies.file))
   on('POST', '/data/copies', async () => { const to = await atDesk().choose(copies.folder()); if (to) copies.moveTo(to); return copies.state() })
+  /** The page's colour, for what the app draws around it. */
+  on('POST', '/paper', ({ body: { colour, dark } }) => { need(/^#[\da-f]{6}$/.test(colour), 'That is not a colour.'); desk?.paper?.({ colour, dark: Boolean(dark) }) })
+  /** Everything as a file, or a picture the page made, for an app whose page can't save one itself. False if you thought better of it. */
+  on('POST', '/save', async ({ body: { picture, name } }) => {
+    if (picture === undefined) return { saved: await atDesk().save(`cosmo-${store.today()}.json`, JSON.stringify(store.exportAll())) }
+    need(typeof picture === 'string' && typeof name === 'string' && /^[\w ]{1,60}\.png$/.test(name), 'That is not a picture.'); return { saved: await atDesk().save(name, Buffer.from(picture, 'base64')) }
+  })
   on('POST', '/front', () => atDesk().front())
   /** A link to a file: a page may not open one, the app may. */
   on('POST', '/open', ({ body }) => atDesk().link(String(body.link ?? '')))
@@ -181,6 +188,7 @@ export function createWeb(parts) {
     res.setHeader('x-content-type-options', 'nosniff'); res.setHeader('referrer-policy', 'no-referrer'); res.setHeader('cross-origin-resource-policy', 'same-origin')
     // Another site could point its own name at this computer, or send a form here: neither gets an answer.
     need([`localhost:${port}`, `127.0.0.1:${port}`].includes(host), 'Cosmo only answers on this computer.', 403)
+    need(!parts.key || (req.headers.cookie ?? '').split(/; */).includes(`cosmo=${parts.key}`), 'Cosmo only answers its own window.', 403)
     const drawn = /^\/pyq\/(\d{1,9})-(q|[A-E]|whole)\.png$/.exec(url.pathname)
     if (drawn && req.method === 'GET') return servePicture(res, drawn[1], drawn[2])
     if (!url.pathname.startsWith('/api/')) { need(req.method === 'GET' || req.method === 'HEAD', 'Not possible.', 405); return serveFile(req, res, url.pathname) }
@@ -192,6 +200,7 @@ export function createWeb(parts) {
     const out = await hit.r.work({ id: hit.m.groups?.id && Number(hit.m.groups.id), query: url.searchParams, body })
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' })
     res.end(JSON.stringify(out ?? {}))
+    if (req.method !== 'GET') parts.changed?.()
   }
 
   return createServer((req, res) => {

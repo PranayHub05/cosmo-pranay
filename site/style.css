@@ -20,6 +20,7 @@ h1 { font-size: clamp(32px, 6vw, 52px); line-height: 1.08; font-weight: 700; let
 .lead { color: var(--ink-2); font-size: clamp(18px, 2.4vw, 21px); text-wrap: balance; }
 .download { display: inline-flex; align-items: center; gap: 12px; min-height: 60px; margin: 14px 0 4px; padding: 0 30px 0 24px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 20px; font-weight: 650; text-decoration: none; transition: background .15s; }
 .download:hover { background: color-mix(in oklab, var(--accent) 86%, var(--ink)); }
+.also { margin: 2px 0 6px; font-size: 18px; font-weight: 600; }
 .download svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .note { color: var(--ink-2); font-size: 15px; text-wrap: balance; } .note b { color: var(--ink); font-weight: 600; }
 

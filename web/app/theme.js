@@ -1,5 +1,7 @@
 // Light, dark, and the scenery's colour. The forest reads Anki's colour names and only understands plain
 // ones, so what the stylesheet works out from the scenery is handed over as such.
+import { lastWords, phone } from './lib.js'
+
 const root = document.documentElement, dark = matchMedia('(prefers-color-scheme: dark)')
 const kept = (() => { try { return JSON.parse(localStorage.cosmoLook) } catch { return {} } })()
 const look = { theme: kept.theme ?? 'auto', scene: kept.scene ?? '#8fb35e' }
@@ -22,7 +24,8 @@ function apply() {
   root.style.setProperty('--scene', look.scene)
   root.classList.toggle('nightMode', look.theme === 'dark' || (look.theme === 'auto' && dark.matches))
   for (const [anki, ours] of Object.entries(NAMES)) root.style.setProperty(anki, plain(ours))
-  document.querySelector('meta[name=theme-color]').content = plain('--paper')
+  const paper = document.querySelector('meta[name=theme-color]').content = plain('--paper')
+  if (phone) lastWords('POST', '/paper', { colour: paper, dark: root.classList.contains('nightMode') }) // the phone's own bars above and below it
 }
 
 /** `scene` is the scenery's colour, or its two: the brighter one speaks for it. */

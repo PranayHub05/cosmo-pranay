@@ -1,9 +1,10 @@
 // Where the question bank comes from. Cosmo doesn't bring the questions along: they are GATE Overflow's. It gets the three books from
 // GATE Overflow's own free download, or takes those you have, and cuts the questions out here on your computer.
 import { createHash } from 'node:crypto'
-import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { DatabaseSync } from 'node:sqlite'
 import { Transform } from 'node:stream'
 import { Worker } from 'node:worker_threads'
 import { UserError, need } from './errors.mjs'
@@ -56,10 +57,16 @@ export function createBooks({ file, folder, practice, books = BOOKS, from = FROM
     } finally { clearTimeout(timer) }
   }
 
+  /** The questions of another Cosmo of yours, ready made. How many there are, or 0 if this is no such file. */
+  function readyMade(path) {
+    let db; try { db = new DatabaseSync(path, { readOnly: true }); db.prepare('select png from pictures limit 1').get(); return db.prepare('select count(*) n from questions').get().n } catch { return 0 } finally { db?.close() }
+  }
+
   /** Reads the books, and puts what is in them in the place of the bank there was. */
   async function read(files) {
     const fresh = `${file}.new`
     try {
+      if (files.length === 1 && readyMade(files[0]) >= enough) { copyFileSync(files[0], fresh); practice.use(null); try { renameSync(fresh, file) } finally { practice.use(openBank(file)) } return }
       now = { step: 'reading', done: 0, of: PAGES + PRINTED, questions: 0 }
       const size = await make(files, fresh, far => { now = { ...now, ...far } }).catch(e => { console.error('The books could not be read:', e); throw new UserError(`Cosmo can’t read ${files.length === 1 ? 'this file' : 'these files'}. It needs the three volumes GATE Overflow made for GATE CSE 2027, as PDF.`) })
       need(size >= enough, `Cosmo found ${size ? `only ${size.toLocaleString('en')}` : 'no'} questions in ${files.length === 1 ? 'this file' : 'these files'}. It knows the three volumes GATE Overflow made for GATE CSE 2027, and needs all of them.`)

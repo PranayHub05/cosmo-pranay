@@ -1,5 +1,5 @@
 // The one daily screen: pick, start, stop, rate. While the clock runs it takes the list's place.
-import { amount, api, brief, classes, dateOf, duration, html, percent, s, useData, useEffect, useRef, useState } from './lib.js'
+import { amount, api, brief, classes, dateOf, duration, html, percent, phone, s, useData, useEffect, useRef, useState } from './lib.js'
 import { Button, Dialog, Icon, attempt, show, typing } from './ui.js'
 import { timer } from './timer-client.js'
 import { Strip, writing } from './session.js'
@@ -39,6 +39,8 @@ function Pick({ t, n, day, ...row }) {
       <${Button} kind="quiet" icon="close" title="Take it off today's list" aria-label=${`Take off the list: ${name}`} onClick=${() => attempt('DELETE', `/todos/${t.id}`)} /></span></li>`
 }
 
+/** Whether a finger is what points here. */
+const coarse = matchMedia('(pointer: coarse)').matches
 /** Rows dragged into another order. */
 function useOrder(list) {
   const [order, setOrder] = useState(null), held = useRef(null), known = new Map(list.map(t => [t.id, t])), ids = (order ?? list.map(t => t.id)).filter(id => known.has(id))
@@ -49,7 +51,20 @@ function useOrder(list) {
     onDrop: e => e.preventDefault(),
     onDragEnd: async () => { held.current = null; await attempt('POST', '/todos/order', { ids }); setOrder(null) },
   })
-  return { list: ids.map(id => known.get(id)), drag }
+  // A finger holds a row for a moment, then moves it. Before that it only scrolls.
+  const finger = useRef(null), letGo = () => { clearTimeout(finger.current?.wait); finger.current = null }
+  const touch = id => ({
+    onTouchStart: e => { letGo(); if (e.touches.length > 1 || ids.length < 2) return; const f = finger.current = { y: e.touches[0].clientY, wait: setTimeout(() => { f.holds = true; held.current = id; navigator.vibrate?.(15); setOrder(ids) }, 350) } },
+    onTouchMove: e => {
+      const f = finger.current, { clientY: y } = e.touches[0]; if (!f) return
+      if (!f.holds) { if (Math.abs(y - f.y) > 8) letGo(); return }
+      e.preventDefault(); const at = [...e.currentTarget.parentNode.children].findIndex(li => { const r = li.getBoundingClientRect(); return y >= r.top && y < r.bottom })
+      if (at >= 0 && ids[at] !== id) { const rest = ids.filter(x => x !== id); rest.splice(at, 0, id); setOrder(rest) }
+    },
+    onTouchEnd: async e => { const f = finger.current; letGo(); if (!f?.holds) return; e.preventDefault(); held.current = null; await attempt('POST', '/todos/order', { ids }); setOrder(null) },
+    onTouchCancel: () => { letGo(); held.current = null; setOrder(null) }, onContextMenu: e => { if (finger.current) e.preventDefault() },
+  })
+  return { list: ids.map(id => known.get(id)), drag: id => ({ ...(!coarse && drag(id)), ...touch(id), 'data-held': held.current === id || null }) }
 }
 
 /** Which topics are new today, and which are to be reviewed. */
@@ -73,7 +88,7 @@ const CHANGES = 'https://github.com/dan-gsh/cosmo/blob/main/CHANGELOG.md'
 /** One quiet line about Cosmo itself: a newer version is ready, or this one is new. It is gone once you have dealt with it. */
 function News({ ready, updated }) {
   const seen = () => attempt('POST', '/update/seen'), what = html`<a href=${CHANGES} target="_blank" rel="noreferrer" onClick=${updated && seen}>What’s new</a>`
-  return html`<p class="news" role="status">${ready ? html`<span><b>Cosmo ${ready} is ready.</b> It installs when you close Cosmo.</span>${what}<${Button} kind="quiet" onClick=${() => attempt('POST', '/update')}>Restart now<//>`
+  return html`<p class="news" role="status">${ready ? html`<span><b>Cosmo ${ready} is ready.</b>${!phone && ' It installs when you close Cosmo.'}</span>${what}<${Button} kind="quiet" onClick=${() => attempt('POST', '/update')}>${phone ? 'Install' : 'Restart now'}<//>`
     : html`<span>Cosmo is now ${updated}.</span>${what}<${Button} kind="quiet" icon="close" title="Close" aria-label="Close" onClick=${seen} />`}</p>`
 }
 

@@ -28,7 +28,8 @@ export const elapsedOf = (s, now) => (s.pausedAt ?? now) - s.startedAt - (s.paus
 /** Time left; below zero once it has run over. */
 export const leftOf = (s, now) => s.length - elapsedOf(s, now)
 
-export function createTimer(store) {
+/** `alive`: since when the app has been there without a break, if it stays there while nobody looks at it, as on a phone whose screen is off. Then not being seen is no gap. */
+export function createTimer(store, { alive = null } = {}) {
   const now = () => store.now()
   /** Counted, so that a page never takes an answer that comes late for news. */
   const put = s => { const next = s && { ...s, rev: (store.read('timer')?.rev ?? 0) + 1 }; store.write('timer', next); return next }
@@ -177,7 +178,7 @@ export function createTimer(store) {
     /** A page is showing the timer. After a gap it asks instead of assuming. */
     seen(_, s) {
       if (s?.phase !== 'focus' || s.video) return { state: s } // a player speaks for itself
-      const gap = !s.pausedAt && !s.away && now() - s.seenAt > UNSEEN
+      const gap = !s.pausedAt && !s.away && now() - s.seenAt > UNSEEN && !(alive != null && s.seenAt >= alive)
       return { state: put({ ...s, seenAt: now(), ...(gap && { away: { from: s.seenAt, to: now() } }) }) }
     },
     /** The answer to that: `studied` counts it, otherwise it was time away. `stop` ends the session where it was last seen. */
@@ -194,16 +195,31 @@ export function createTimer(store) {
   /** What was being typed about a distraction when the block ended. */
   const withParked = (s, { parked }) => (s?.phase === 'focus' && typeof parked === 'string' && parked.trim() ? { ...s, distractions: [...s.distractions, { at: now(), note: parked.trim().slice(0, 300) }] } : s)
 
+  /** `id` is the block the button belonged to: a second tab can't end the next one by mistake. The session and the clock are written together, or neither. */
+  const act = (action, input = {}) => store.together(() => {
+    const s = current()
+    need(Object.hasOwn(actions, action), 'Unknown timer action.')
+    need(input.id == null || input.id === s?.id, 'That block has already ended.', 409)
+    return actions[action](input, withParked(s, input))
+  })
+
   return {
-    current,
+    current, act,
+    /** The time is up, and perhaps no page is open that would notice: the break begins, or after it the next block, if you have it so. A video ends by itself. */
+    due() {
+      const s = current(), { atZero, autoFocus } = store.settings()
+      if (!s || s.pausedAt || s.away || s.video || leftOf(s, now()) > 0) return
+      if (s.phase === 'focus' && atZero === 'break') act('finish', { id: s.id, atZero: true })
+      else if (s.phase === 'break' && autoFocus && leftOf(s, now()) > -MIN) act('start', { id: s.id })
+    },
+    /** What there is to show where the page isn't, such as beside the phone's own clock. `ends` is when it reaches zero, `left` what remains of one that stands still. */
+    face() {
+      const s = current(); if (!s) return null
+      const { atZero, chime, keepAwake } = store.settings(), name = (table, column, id) => id != null && store.db.prepare(`select ${column} name from ${table} where id = ?`).get(id)?.name, on = s.phase === 'focus', paused = Boolean(s.pausedAt || s.away)
+      return { id: s.id, phase: s.phase, about: name('topics', 'name', s.topic_id) || name('goals', 'title', s.goal_id) || '', paused, ends: paused ? null : s.startedAt + (s.paused ?? 0) + s.length, left: paused ? leftOf(s, s.pausedAt ?? s.away.from) : null,
+        video: Boolean(s.video), goesOn: on && atZero === 'overtime', chime: chime !== 'off', awake: on && !paused && keepAwake }
+    },
     /** Questions answered in the break made its session longer. That is no correction of yours: if the block goes on, the break counts, and they are in it. */
     longer(id, seconds) { const s = store.read('timer'); if (s?.phase === 'break' && s.session_id === id && s.clock != null) put({ ...s, clock: s.clock + seconds }) },
-    /** `id` is the block the button belonged to: a second tab can't end the next one by mistake. The session and the clock are written together, or neither. */
-    act: (action, input = {}) => store.together(() => {
-      const s = current()
-      need(Object.hasOwn(actions, action), 'Unknown timer action.')
-      need(input.id == null || input.id === s?.id, 'That block has already ended.', 409)
-      return actions[action](input, withParked(s, input))
-    }),
   }
 }

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- tools/apk.mjs puts in the package, the name and the version. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.dan_gsh.cosmo">
+  <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="36" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <!-- The running clock: shown while you look elsewhere, and on time when the phone sleeps. -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+  <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+  <!-- Newer versions of itself. -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+  <application android:name="io.github.dan_gsh.cosmo.Cosmo" android:label="@string/name" android:icon="@mipmap/icon" android:theme="@style/Window" android:allowBackup="false"
+    android:extractNativeLibs="true" android:networkSecurityConfig="@xml/network" android:hardwareAccelerated="true">
+    <!-- Turned or folded, the page fits itself: the window isn't made anew, or a video would begin again. -->
+    <activity android:name="io.github.dan_gsh.cosmo.Main" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize"
+      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboard|keyboardHidden|navigation|fontScale|locale|layoutDirection">
+      <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+    </activity>
+    <service android:name="io.github.dan_gsh.cosmo.Face" android:exported="false" android:foregroundServiceType="specialUse">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Keeps the study clock running, and shows it, while the screen is off." />
+    </service>
+    <receiver android:name="io.github.dan_gsh.cosmo.Face$Hand" android:exported="false" />
+    <receiver android:name="io.github.dan_gsh.cosmo.Install" android:exported="false" />
+  </application>
+</manifest>

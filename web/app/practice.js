@@ -1,5 +1,5 @@
 // Practice: a subject, a topic, its GATE questions, one at a time, with a clock that only counts up. The section at the left leads to mixed tests: mixed.js.
-import { api, changed, classes, clock, go, html, number, percent, s, shared, useData, useEffect, useRef, useState, whenOf } from './lib.js'
+import { api, changed, classes, clock, device, go, html, number, percent, phone, s, shared, useData, useEffect, useRef, useState, whenOf } from './lib.js'
 import { Button, Choice, Empty, Icon, Meter, attempt, failed, typing } from './ui.js'
 import { Sign } from './signs.js'
 import { Above, Body, LEVEL, choosing, kindOf, letterOf, nameOf, numberOf, reveal } from './question.js'
@@ -154,11 +154,11 @@ function Books() {
   const begin = own => api('POST', '/practice/books', { own }).then(reload, failed), mb = n => number(n / 1e6), files = b.choose && html` Have them already? <button type="button" class="linkish" onClick=${() => begin(true)}>Choose the files</button>`
   return html`<div class="head"><div><h1>Practice</h1><p>3,795 GATE questions from 1987 to 2026, by subject and topic.</p></div></div>
     <div class="card stack books">
-      ${busy ? html`<p role="status"><b>${b.step === 'getting' ? 'Getting the books' : 'Cutting out the questions'}</b><span class="faint"> · ${b.step === 'getting' ? `${mb(b.done)} of ${mb(b.of)} MB` : b.questions ? `${number(b.questions)} so far` : 'going through the pages'}</span></p><${Meter} value=${b.done / b.of} label="How far it is" /><p class="faint">You can go on using Cosmo meanwhile.</p>`
-        : html`<p>They come from <a href=${b.page} target="_blank" rel="noreferrer">GATE Overflow’s three free books</a>. Cosmo downloads them (${mb(b.size)} MB), cuts the questions out on your computer, and deletes the books again.</p>
+      ${busy ? html`<p role="status"><b>${b.step === 'getting' ? 'Getting the books' : 'Cutting out the questions'}</b><span class="faint"> · ${b.step === 'getting' ? `${mb(b.done)} of ${mb(b.of)} MB` : b.questions ? `${number(b.questions)} so far` : 'going through the pages'}</span></p><${Meter} value=${b.done / b.of} label="How far it is" /><p class="faint">You can go on using Cosmo meanwhile.${phone ? ' Keep it open until this is done.' : ''}</p>`
+        : html`<p>They come from <a href=${b.page} target="_blank" rel="noreferrer">GATE Overflow’s three free books</a>. Cosmo downloads them (${mb(b.size)} MB), cuts the questions out on your ${device}, and deletes the books again.</p>
           ${b.step === 'failed' && html`<p class="notice" role="alert">${b.error}</p>`}
           <div class="row"><${Button} kind="main big" onClick=${() => begin(false)}>${b.step === 'failed' ? 'Try again' : 'Get the questions'}<//></div>
-          <p class="faint">It takes a few minutes, once.${files}</p>`}</div>`
+          <p class="faint">It takes a few minutes, once.${files}${phone && b.choose ? ' You can also take questions.db from the Cosmo on your computer.' : ''}</p>`}</div>`
 }
 
 export function Practice({ at }) {

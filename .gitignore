@@ -16,3 +16,6 @@
 *.apkg
 *.db
 /.claude/
+
+# Node for Android: tools/android-runtime.mjs fetches it
+/android/runtime/

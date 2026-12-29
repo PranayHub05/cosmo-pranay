@@ -17,6 +17,8 @@
     "start": "electron .",
     "app": "electron-builder --win --publish never",
     "app:try": "electron-builder --win --dir --publish never -c.appId=io.github.dan-gsh.cosmo.try -c.productName=CosmoTry -c.extraMetadata.name=cosmo-try -c.extraMetadata.productName=CosmoTry -c.directories.output=dist/try",
+    "apk": "node tools/apk.mjs",
+    "apk:try": "node tools/apk.mjs --try",
     "demo": "node --disable-warning=ExperimentalWarning server/main.mjs --demo --open",
     "dev": "node --disable-warning=ExperimentalWarning --watch server/main.mjs",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.mjs\""

@@ -317,7 +317,7 @@ table.focus td { padding: 28px 32px; }
 .stopwatch { min-width: 72px; font: 600 22px/1 Next, sans-serif; font-variant-numeric: tabular-nums; text-align: right; }
 /* Cut out of the book as printed, black on white: the white takes on the page's colour, and in the dark the print turns light. */
 .printed { display: block; max-width: 100%; height: auto; mix-blend-mode: multiply; } .printed.stem { margin-left: -7px; } .nightMode .printed { filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
-.option .printed { min-width: 0; }
+.print { display: block; min-width: 0; } .option .print { flex: 1; } .print.turns { cursor: pointer; } .print.sideways { overflow-x: auto; } .print.sideways .printed { max-width: none; margin: 0; } .printed[hidden] { display: none; }
 .options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; } .options.short { grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); }
 .option { display: flex; align-items: center; gap: 16px; min-height: 52px; padding: 8px 16px 8px 10px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--raised); text-align: left; transition: border-color .12s, background .12s; } .options.short .option { justify-content: center; padding: 8px; }
 .option:hover:not(:disabled) { border-color: var(--ink-3); } .option .letter { flex: none; display: grid; place-items: center; min-width: 32px; height: 32px; padding: 0 9px; border: 1.5px solid var(--line); border-radius: 16px; font-weight: 700; color: var(--ink-2); }
@@ -461,7 +461,7 @@ input[type=color] { width: 44px !important; min-height: 32px !important; padding
 @media (max-width: 720px) {
   .bar { grid-template-columns: auto 1fr; padding: 0 10px; }
   .bar nav { grid-row: 2; grid-column: 1 / -1; justify-content: space-between; overflow-x: auto; }
-  .bar nav a { padding: 0 10px; }
+  .bar nav a { padding: 0 10px; } .bar .running small { display: none; }
   #page { padding: 18px 8px 40px; } #screen { padding: 22px 16px 60px; }
   h1 { font-size: 24px; }
   .brand span, .bar .side .btn.quiet span { display: none; }
@@ -495,12 +495,18 @@ input[type=color] { width: 44px !important; min-height: 32px !important; padding
   .nth { display: none; } .pick { grid-template-columns: 40px minmax(0, 1fr) auto; } .pick .pick-acts { grid-column: 3; grid-row: 1; } .pick .kind { grid-column: 2; grid-row: 2; } .pick .took { grid-column: 3; grid-row: 2; } .pick.done .kind { display: none; } .pick:not(.done) .took { display: none; }
   .pick-acts .btn { opacity: 1; }
   .kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .topics th:not(:first-child), .topics td:not(:first-child) { width: auto; padding-right: 2px; } .topics td:first-child { overflow-wrap: anywhere; }
+  .topics th:not(:first-child), .topics td:not(:first-child) { width: auto; padding-right: 2px; } .topics .topic-name { overflow-wrap: break-word; }
+  .dots li { grid-template-columns: 78px minmax(0, 1fr) 44px 38px; } .dots li > small:nth-of-type(1) { display: none; }
   .notes { grid-template: auto auto auto 72px / minmax(0, 1fr); } .curve { grid-area: auto; }
 
   #page > table.today, .today tbody { width: 100%; }
   .today tbody { display: grid; grid-template-columns: auto 1fr; gap: 4px 0; }
   .today tr { display: contents; }
   .today .go { grid-column: 1 / -1; order: 1; padding: 12px 0 0; }
+}
+/* A finger needs more room than a mouse, and holds a row to move it: that must not mark its text. */
+@media (pointer: coarse) {
+  .choice button { min-height: 42px; } .choice { flex-wrap: wrap; } summary { min-height: 40px; align-content: center; } .switch { min-height: 40px; } input[type=range] { height: 40px; } .hint .linkish, p .linkish { padding-block: 6px; } .linkish.start, .card > .linkish, section > .linkish { min-height: 40px; }
+  .picks { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } .plot svg { touch-action: pan-y; } .pick[data-held] { opacity: 1; background: var(--wash); }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }

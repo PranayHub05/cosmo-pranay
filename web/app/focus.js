@@ -1,5 +1,5 @@
 // The running clock: one long countdown over your own forest, a short break, and how it went written down in between.
-import { api, classes, clock, duration, html, inApp, lastWords, number, render, timeOf, useData, useEffect, useRef, useState } from './lib.js'
+import { api, classes, clock, device, duration, html, inApp, lastWords, number, phone, render, timeOf, useData, useEffect, useRef, useState } from './lib.js'
 import { Button, Icon, attempt, failed, typing } from './ui.js'
 import { act, parked, timer } from './timer-client.js'
 import { Strip, sort, writing } from './session.js'
@@ -61,7 +61,7 @@ function Distraction({ onClose }) {
 
 function Away({ state }) {
   const { from, to } = state.away
-  return html`<div class="notice" role="alert"><p><b>Cosmo was closed, or the computer asleep, from ${timeOf(from)} to ${timeOf(to)}.</b> Were you studying?</p>
+  return html`<div class="notice" role="alert"><p><b>Cosmo was closed, or the ${device} asleep, from ${timeOf(from)} to ${timeOf(to)}.</b> Were you studying?</p>
     <div class="row centre"><${Button} kind="main" onClick=${() => act('away', { studied: true })}>Yes, count it<//><${Button} onClick=${() => act('away', {})}>No, go on from now<//><${Button} onClick=${async () => { const out = await act('away', { stop: true }); if (out?.saved) writing.set({ session: await api('GET', `/sessions/${out.saved.id}`) }) }}>No, I stopped at ${timeOf(from)}<//></div></div>`
 }
 
@@ -90,8 +90,8 @@ function Running({ settings, state, left, elapsed, again }) {
       <${Button} kind="quiet" title="Five minutes less (−)" onClick=${() => act('adjust', { minutes: -5 })}>−5 min<//><${Button} kind="quiet" title="Five minutes more (+)" onClick=${() => act('adjust', { minutes: 5 })}>+5 min<//>
       <${Button} kind="quiet" icon="bell" title="Something pulled you away (D)" onClick=${() => setAsking(true)}>Distracted${state.distractions.length > 0 && html` <span class="count">${state.distractions.length}</span>`}<//>
       <label class="row noise"><${Icon} name=${quiet ? 'mute' : 'sound'} /><select aria-label="Background noise (N)" title="Background noise (N)" value=${settings.noise} onChange=${e => patch({ noise: e.target.value })}>${NOISES.map(([k, n]) => html`<option value=${k}>${n}</option>`)}</select></label>
-      ${(inApp || 'documentPictureInPicture' in window) && html`<${Button} kind="quiet" icon="window" title="Keep a small clock on top of other windows" aria-label="Small clock on top" onClick=${() => popOut().catch(failed)} />`}
-      <${Button} kind="quiet" icon="full" title="Full screen (F)" aria-label="Full screen" onClick=${FULL.on} />
+      ${!phone && (inApp || 'documentPictureInPicture' in window) && html`<${Button} kind="quiet" icon="window" title="Keep a small clock on top of other windows" aria-label="Small clock on top" onClick=${() => popOut().catch(failed)} />`}
+      ${!phone && html`<${Button} kind="quiet" icon="full" title="Full screen (F)" aria-label="Full screen" onClick=${FULL.on} />`}
     </div>
     ${asking && html`<${Distraction} onClose=${() => setAsking(false)} />`}
   </div>`

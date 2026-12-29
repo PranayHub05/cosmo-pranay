@@ -42,7 +42,7 @@ function run() {
     else if (m.busy !== undefined) busy = m.busy
     else if (m.front) front()
     else if (m.choose) answer(m, { title: 'Where should the daily copies go?', buttonLabel: 'Put them here', defaultPath: m.choose, properties: ['openDirectory', 'createDirectory'] }, files => files[0])
-    else if (m.pick) answer(m, { title: 'GATE Overflow’s three books', buttonLabel: 'Read them', filters: [{ name: 'PDF', extensions: ['pdf'] }], properties: ['openFile', 'multiSelections'] }, files => files)
+    else if (m.pick) answer(m, { title: 'GATE Overflow’s three books', buttonLabel: 'Read them', filters: [{ name: 'PDF, or questions.db', extensions: ['pdf', 'db'] }], properties: ['openFile', 'multiSelections'] }, files => files)
   })
   program.on('exit', () => {
     if (lost) return

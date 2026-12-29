@@ -30,8 +30,10 @@ const listen = (web, port, last = port + 10) => new Promise((done, fail) => {
  * you choose another. `desk` is what only the app can do: come to the front, open a folder, ask for one, open a link, wear the theme, install a newer version. A demo is a made-up
  * year in memory.
  * When the data file is gone or empty and there are copies, it doesn't begin with a blank one: the error has the newest copy as `lost`, and `without` says what to do, 'copy' or 'new'.
+ * With a `key` it answers only who brings that along. On a phone every other app can reach this one's address.
+ * A `phone` has its screen off most of the time, and the app beside this program shows the clock then: `desk.clock` hears of every change of it.
  */
-export async function start({ data, bank, copies: folder = join(data, 'backups'), port = 0, demo = false, desk = null, without = null }) {
+export async function start({ data, bank, copies: folder = join(data, 'backups'), port = 0, demo = false, desk = null, without = null, key = null, phone = false }) {
   if (!demo) makeFolder(data)
   const file = join(data, 'cosmo.db'), lost = demo ? null : lostData(file, [folder, join(data, 'backups')]), empty = demo || !(statSync(file, { throwIfNoEntry: false })?.size > 0)
   if (lost && !['copy', 'new'].includes(without)) throw Object.assign(new Error(`Your data file is ${statSync(file, { throwIfNoEntry: false }) ? 'empty' : 'missing'}: ${file}`), { lost })
@@ -41,18 +43,22 @@ export async function start({ data, bank, copies: folder = join(data, 'backups')
   const copies = demo ? null : createCopies({ db, store, file, folder, beside: join(data, 'backups') }), daily = copies && setInterval(copies.keep, HOUR).unref()
   const version = createVersion(store, { version: about.version, first })
   copies?.keep(); desk?.theme(store.settings().theme); desk?.updates(store.settings().updates)
-  const timer = createTimer(store), practice = createPractice({ store, bank: questions, timer }), mixed = createMixed({ store, practice, timer }), books = createBooks({ file: bank, folder: join(data, 'books'), practice })
-  const web = createWeb({ store, weather, forest: createForest(store, weather), timer, practice, mixed, books, copies, version, desk }), at = await listen(web, port)
+  const timer = createTimer(store, { alive: phone ? Date.now() : null }), practice = createPractice({ store, bank: questions, timer }), mixed = createMixed({ store, practice, timer }), books = createBooks({ file: bank, folder: join(data, 'books'), practice })
+  const web = createWeb({ store, weather, forest: createForest(store, weather), timer, practice, mixed, books, copies, version, desk, key, phone, changed: () => face() }), at = await listen(web, port)
+  let shown = null; const face = () => { if (!desk?.clock) return; const now = timer.face(), text = JSON.stringify(now); if (text !== shown) { shown = text; desk.clock(now) } }, seen = desk?.clock && setInterval(() => { if (timer.current()?.phase === 'focus') timer.act('seen'); face() }, 30_000).unref()
+  face()
   mixed.running() // one whose time ran out while Cosmo was closed is written down now
   return {
     port: at, url: `http://localhost:${at}/`,
     /** A newer version is ready to be installed, or null: none is any more. */
     update: version.ready,
+    /** A button beside the page was pressed, or the time is up: null. */
+    clock(action, id) { try { action ? timer.act(action, { id }) : timer.due() } catch (e) { if (!e.status) throw e } face() },
     /** A block or a test is running, and goes on when Cosmo is closed: whoever comes back to it shouldn't have to wait for an update. */
     get busy() { return timer.current()?.phase === 'focus' || mixed.running() != null },
     /** Hears out the last request, a page that closes sends one, and leaves the data file whole. */
     async close() {
-      clearInterval(daily)
+      clearInterval(daily); clearInterval(seen)
       await new Promise(done => { web.close(done); web.closeIdleConnections(); setTimeout(done, 1000).unref() })
       practice.use(null); db.close()
     },

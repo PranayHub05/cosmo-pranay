@@ -1,5 +1,5 @@
 // Settings. Everything is saved as you change it; the forest has a window of its own.
-import { api, duration, firstWeekday, html, localDay, percent, useData, useEffect, useRef, useState, weekdayName, whenOf } from './lib.js'
+import { api, device, duration, firstWeekday, html, localDay, percent, phone, useData, useEffect, useRef, useState, weekdayName, whenOf } from './lib.js'
 import { Button, Choice, Field, Num, Switch, Time, ask, attempt, failed, toast } from './ui.js'
 import { openForestSettings } from './forest-settings.js'
 import { Figures } from './charts.js'
@@ -24,7 +24,7 @@ function About({ version }) {
   return html`<${Figures} list=${[['Version', version ?? '–'], ['Owner', html`<a href="https://github.com/dan-gsh" target="_blank" rel="noreferrer">dan-gsh</a>`], ['Licence', html`<a href="/LICENSE" target="_blank">AGPL-3.0</a>`]]} />
     <p class="hint">Cosmo is free software. <a href="https://github.com/dan-gsh/cosmo" target="_blank" rel="noreferrer">Its source</a> is on GitHub.</p>
     <div class="row"><${Button} busy=${busy} onClick=${look}>Check for updates<//><span role="status">${busy ? 'Looking…' : found && (!found.latest ? 'You have the newest version.'
-      : found.ready ? `Cosmo ${found.latest} is ready. It installs when you close Cosmo.`
+      : found.ready ? `Cosmo ${found.latest} is ready. ${phone ? 'Today has a button that installs it.' : 'It installs when you close Cosmo.'}`
       : found.coming ? `There is a newer one, ${found.latest}. Cosmo fetches it now, and Today says when it is ready.`
       : html`There is a newer one, ${found.latest}. <a href="https://github.com/dan-gsh/cosmo/releases/latest" target="_blank" rel="noreferrer">Download it</a>`)}</span></div>`
 }
@@ -41,6 +41,7 @@ function Cuts({ cuts, onChange }) {
 function Data() {
   const file = useRef(), { data: at } = useData('/data')
   async function save() {
+    if (phone && at?.app) return void await attempt('POST', '/save', {}).then(out => out?.saved && toast('Exported.'))
     try {
       const url = URL.createObjectURL(new Blob([JSON.stringify(await api('GET', '/export'))], { type: 'application/json' }))
       Object.assign(document.createElement('a'), { href: url, download: `cosmo-${new Date().toISOString().slice(0, 10)}.json` }).click()
@@ -57,8 +58,8 @@ function Data() {
   }
   const act = path => body => api('POST', path, body).catch(failed), show = act('/data/open'), last = at?.last && whenOf(at.last, localDay(Date.now()))
   return html`${at?.file && html`<dl class="files">
-      <dt>Everything you enter</dt><dd><code>${at.file}</code>${at.app && html`<${Button} kind="quiet" onClick=${() => show({ what: 'data' })}>Show the file<//>`}</dd>
-      <dt>A copy for each day, the last 14</dt><dd><code>${at.folder}</code>${at.app && html`<${Button} kind="quiet" onClick=${() => show({ what: 'copies' })}>Open the folder<//><${Button} kind="quiet" onClick=${() => attempt('POST', '/data/copies')}>Another folder…<//>`}
+      <dt>Everything you enter</dt><dd><code>${phone ? 'In the app itself. Uninstalling Cosmo deletes it.' : at.file}</code>${at.app && !phone && html`<${Button} kind="quiet" onClick=${() => show({ what: 'data' })}>Show the file<//>`}</dd>
+      <dt>A copy for each day, the last 14</dt><dd><code>${at.folder.replace(/^\/storage\/emulated\/\d+\//, '')}</code>${at.app && !phone && html`<${Button} kind="quiet" onClick=${() => show({ what: 'copies' })}>Open the folder<//><${Button} kind="quiet" onClick=${() => attempt('POST', '/data/copies')}>Another folder…<//>`}
         ${at.nowhere ? html`<p class="bad-text small" role="alert">No copy can be made: Cosmo can’t write to this folder, nor to the one beside your data. Is the disk full?</p>` : at.instead ? html`<p class="bad-text small" role="alert">That folder can’t be written to. The copies go to ${at.instead} until it can.</p>` : last && html`<p class="small faint">Last copy: ${last}.</p>`}</dd></dl>`}
     <div class="row"><${Button} onClick=${save}>Export everything<//><${Button} onClick=${() => file.current.click()}>Import…<//><input ref=${file} type="file" accept=".json,.db" hidden onChange=${load} /></div>
     <p class="hint">Import takes an exported file or one of the daily copies, so you can go back to any of those days.</p>`
@@ -89,14 +90,14 @@ export function Settings() {
       ${v.chime !== 'off' && html`<${Slide} label="Chime volume" value=${v.volume} min=${0} max=${1} step=${0.05} show=${percent} onChange=${volume => { chime(v.chime, volume); save({ volume }) }} />`}
       <div class="field"><span class="label">Background noise</span><${Choice} label="Background noise" value=${v.noise} onChange=${noise => save({ noise })} options=${[['off', 'None'], ['brown', 'Brown'], ['pink', 'Pink'], ['white', 'White']]} /><span class="hint">Plays while a focus block runs.</span></div>
       ${v.noise !== 'off' && html`<${Slide} label="Noise volume" value=${v.noiseVolume} min=${0} max=${1} step=${0.05} show=${percent} onChange=${noiseVolume => save({ noiseVolume })} />`}
-      <${Switch} value=${v.notify} onChange=${notify}>Send a notification when a block or a break ends<//>
+      ${!phone && html`<${Switch} value=${v.notify} onChange=${notify}>Send a notification when a block or a break ends<//>`}
     <//>
     <${Section} title="Looks"><div class="field"><span class="label">Theme</span><${Choice} label="Theme" value=${v.theme} onChange=${theme => save({ theme })} options=${[['auto', 'Like my system'], ['light', 'Light'], ['dark', 'Dark']]} /></div>
       <div class="row"><${Button} icon="gear" onClick=${() => openForestSettings()}>Forest and heatmap…<//></div><p class="hint">Scenery, weather, what plants a tree, heatmap colours, layout. Cosmo’s own colours follow the scenery.</p>
     <//>
-    ${files?.app && html`<${Section} title="Updates"><${Switch} value=${v.updates} onChange=${updates => save({ updates })}>Install new versions by themselves<//>
-      <p class="hint">Cosmo asks GitHub a few times a day whether there is one, and fetches it. It installs when you close Cosmo, and your data stays.</p><//>`}
-    <${Section} title="Your data" text=${files && (files.file ? 'In plain files on this computer, and nowhere else.' : 'This is a demo. Nothing you do here is kept.')}><${Data} /><//>
+    ${files?.app && html`<${Section} title="Updates"><${Switch} value=${v.updates} onChange=${updates => save({ updates })}>${phone ? 'Fetch new versions by themselves' : 'Install new versions by themselves'}<//>
+      <p class="hint">Cosmo asks GitHub a few times a day whether there is one, and fetches it${phone ? ' over Wi-Fi. Today then has a button that installs it' : '. It installs when you close Cosmo'}, and your data stays.</p><//>`}
+    <${Section} title="Your data" text=${files && (files.file ? `${phone ? 'On this phone' : 'In plain files on this computer'}, and nowhere else.` : 'This is a demo. Nothing you do here is kept.')}><${Data} /><//>
     <details class="more"><summary>Advanced</summary><div class="stack">
     <${Section} title="Reviews" text="Dated by FSRS, the model Anki uses, fitted to how you rate.">
       <${Slide} label="Review when the chance of remembering falls to" value=${v.retention} min=${0.7} max=${0.97} step=${0.01} show=${percent} onChange=${retention => save({ retention })} />
@@ -113,7 +114,7 @@ export function Settings() {
       <${Switch} value=${v.focusForest} onChange=${focusForest => save({ focusForest })}>Show my forest behind the countdown<//>
     <//>
     <${Section} title="YouTube" text="Playlists are read without an account. If that ever stops working, a key of your own does it officially.">
-      <${Field} label="YouTube Data API key" hint=${v.youtubeKeySet ? 'A key is saved. Type a new one to replace it.' : 'Optional. Free, from the Google Cloud console. It stays on this computer.'}><${Text} key=${`key${v.youtubeKeySet}`} type="password" autocomplete="off" value="" placeholder=${v.youtubeKeySet ? '••••••••' : ''} onSave=${async key => { if (key) await save({ youtubeKey: key }) }} /><//>
+      <${Field} label="YouTube Data API key" hint=${v.youtubeKeySet ? 'A key is saved. Type a new one to replace it.' : 'Optional. Free, from the Google Cloud console. It stays on this device.'}><${Text} key=${`key${v.youtubeKeySet}`} type="password" autocomplete="off" value="" placeholder=${v.youtubeKeySet ? '••••••••' : ''} onSave=${async key => { if (key) await save({ youtubeKey: key }) }} /><//>
       ${v.youtubeKeySet && html`<div class="row"><${Button} kind="quiet" icon="trash" onClick=${() => save({ youtubeKey: '' })}>Forget the key<//></div>`}
     <//>
     </div></details>

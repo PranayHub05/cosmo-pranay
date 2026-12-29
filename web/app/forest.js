@@ -1,5 +1,5 @@
 // The forest: puts Memory Forest's renderer on the page and answers what it sends back, as Anki would.
-import { addDays, api, firstWeekday, html, shared, useData, useEffect, useRef } from './lib.js'
+import { addDays, api, firstWeekday, html, phone, shared, useData, useEffect, useRef } from './lib.js'
 import { failed, toast } from './ui.js'
 
 // ---- what differs from Memory Forest's own renderer, which is otherwise left as it is
@@ -64,7 +64,7 @@ function words(inReview) {
 
 async function savePicture(rest) {
   const [, year, data] = /^save:(\d+):(data:image\/png;base64,.+)$/.exec(rest), name = `My study forest ${year}.png`
-  Object.assign(document.createElement('a'), { href: data, download: name }).click()
+  if (phone) { try { if (!(await api('POST', '/save', { name, picture: data.split(',')[1] })).saved) return } catch (e) { return failed(e) } } else Object.assign(document.createElement('a'), { href: data, download: name }).click()
   document.dispatchEvent(new CustomEvent('memory-forest-recap-saved', { detail: name }))
 }
 

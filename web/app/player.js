@@ -1,7 +1,7 @@
 // The videos of a playlist, played below the timer: the clock follows their progress bar, wherever you press a button. The player
 // has a place of its own in the page (index.html), so that it plays on while you look at another screen. Nothing is asked of
 // YouTube before a video is opened.
-import { api, change, classes, duration, html, useData, useEffect, useRef, useRoute, useState } from './lib.js'
+import { api, change, classes, duration, html, phone, useData, useEffect, useRef, useRoute, useState } from './lib.js'
 import { Button } from './ui.js'
 import { act, begunHere, follow, timer } from './timer-client.js'
 import { ENDED, PAUSED, PLAYING, watching } from './watching.js'
@@ -101,7 +101,8 @@ function connect(place, on, show) {
     async settle() { ending = true; look(); yt?.pauseVideo?.(); watch.stop(now()); await sent },
   }
   /** What was played since the last report must still get through when the page closes. Of a closed tab that is only what it sends as it goes out of sight. */
-  const leave = e => { if (e.type === 'pagehide' || document.hidden) { look(); if (watch.stretch) navigator.sendBeacon('/api/timer', new Blob([JSON.stringify(part(...watch.stretch))], { type: 'application/json' })) } }
+  const leave = e => { if (e.type === 'pagehide' || document.hidden) { if (phone) yt?.pauseVideo?.(); look(); // nobody watches a phone that is off
+    if (watch.stretch) navigator.sendBeacon('/api/timer', new Blob([JSON.stringify(part(...watch.stretch))], { type: 'application/json' })) } }
   addEventListener('pagehide', leave); document.addEventListener('visibilitychange', leave); ticker.onmessage = look
   if (!running().pausedAt) send(() => act('pause', { gone: true }, true)) // the page was opened again while the clock ran
   if (plays) place.scrollIntoView({ block: 'nearest', behavior: 'smooth' })

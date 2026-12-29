@@ -1,6 +1,6 @@
 // The page's half of the focus timer. The server keeps the truth; this shows it to the second, sounds the
 // end, and does what only an open page can: keep the screen on, send a notification, play noise.
-import { api, changed, clock, duration, inApp, shared } from './lib.js'
+import { api, changed, clock, duration, inApp, phone, shared } from './lib.js'
 import { failed, toast } from './ui.js'
 import { chime, noise, wake } from './sound.js'
 
@@ -61,6 +61,7 @@ function ring(kind, text) {
   if (rung.has(key)) return
   rung.add(key)
   if (timer.get().left < -60_000 && kind !== 'warn') return
+  if (phone && document.hidden) return // the phone rings then
   chime(prefs.chime, kind === 'warn' ? prefs.volume * 0.35 : prefs.volume)
   if (kind !== 'warn' && prefs.notify && globalThis.Notification?.permission === 'granted') {
     const n = new Notification(text, { tag: 'cosmo', silent: prefs.chime !== 'off' })

@@ -1,6 +1,6 @@
 # Working on Cosmo
 
-For the agent that works on Cosmo, and for whoever tells it what to do. Cosmo is a study tracker for GATE Computer Science, a Windows app by dan-gsh.
+For the agent that works on Cosmo, and for whoever tells it what to do. Cosmo is a study tracker for GATE Computer Science, an app for Windows and Android by dan-gsh.
 [README.md](README.md) shows what it is for, [INSTALL.md](INSTALL.md) explains every part of it and lists what each file does.
 
 ## Proposing a change
@@ -32,7 +32,7 @@ When dan-gsh releases, that part gets its number and date, and a new, empty Unre
 You need Node.js 24 or newer. There is no build step: the browser gets the files of `web/` as they are.
 
     npm ci           not npm install, which rewrites package-lock.json for no reason
-    npm run demo     http://localhost:4848, with a made-up year of study. Look at every change here, in light and dark, in a small and a large window
+    npm run demo     http://localhost:4848, with a made-up year of study. Look at every change here, in light and dark, in a large window and as narrow as a phone
     npm test         has to pass. New rules in server/ get a test of their own
     npm start        the app itself from the source, with data of its own in the folder data/
 
@@ -40,6 +40,9 @@ Practice is empty until you press **Get the questions** there, once.
 
 The person you work for may study with an installed Cosmo. Keep away from it: from `AppData\Roaming\Cosmo`, `AppData\Local\Programs\cosmo`, `Documents\Cosmo backups`
 and port 4747. Don't run an installer to test something, and don't run `tools/try-installer.ps1`. GitHub does that with every pull request.
+
+Windows and Android are packed from the same `server/` and `web/`. `desktop/` and `android/` are only the windows around them. What is new works in both: by mouse, keys and touch, and nothing in
+`server/` or `web/` relies on one of them. Where a phone has to differ, `phone` in `web/app/lib.js` says that it is one, and `/?phone` behind the address shows it in a browser.
 
 ## What must never get in
 

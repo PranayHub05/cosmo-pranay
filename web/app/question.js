@@ -1,5 +1,6 @@
 // A question as it was printed, and what there is to answer: the same in Practice, in a test, and when you look back at it.
-import { classes, html } from './lib.js'
+import { classes, html, useEffect, useRef, useState } from './lib.js'
+import { wrap } from './wrap.js'
 import { Icon } from './ui.js'
 
 /** The line above a question: the way out of solving at its left, then where the question is. */
@@ -11,7 +12,24 @@ export const nameOf = q => `${q.exam} ${q.year}${q.paper ? ` ${q.paper}` : ''}${
 
 /** The pictures have 2.5 pixels to a point of print. So wide, the book's small print is as large as the rest of the page. */
 const SCALE = 0.68
-const Printed = ({ id, part, size, alt = '' }) => html`<img class=${classes('printed', part.length > 1 || part === 'q' ? 'stem' : '')} src=${`/pyq/${id}-${part}.png`} width=${Math.round(size.width * SCALE)} height=${Math.round(size.height * SCALE)} alt=${alt} draggable=${false} />`
+/** In a narrow window its lines are wrapped anew. A tap on the question shows it as it is printed, to be moved sideways, and back. */
+function Printed({ id, part, size, alt = '' }) {
+  const stem = part === 'q' || part === 'whole', wide = Math.round(size.width * SCALE), box = useRef(), image = useRef(), sheet = useRef(), [room, setRoom] = useState(null), [there, setThere] = useState(false), [asPrinted, turn] = useState(false), narrow = room != null && room < wide
+  useEffect(() => { const see = new ResizeObserver(([e]) => setRoom(Math.floor(e.contentRect.width))); see.observe(box.current); return () => see.disconnect() }, [])
+  useEffect(() => { if (narrow && there && !asPrinted) draw(image.current, sheet.current, room) }, [narrow, there, room, asPrinted])
+  const img = html`<img ref=${image} class=${classes('printed', stem && 'stem')} hidden=${narrow && there && !asPrinted} src=${`/pyq/${id}-${part}.png`} width=${wide} height=${Math.round(size.height * SCALE)} alt=${alt} draggable=${false} onLoad=${() => setThere(true)} />`
+  return html`<span ref=${box} class=${classes('print', asPrinted && 'sideways', stem && narrow && 'turns')} onClick=${stem && narrow ? () => turn(!asPrinted) : null} title=${stem && narrow ? (asPrinted ? 'Wrap the lines' : 'As it is printed') : null}>${img}${narrow && there && !asPrinted && html`<canvas ref=${sheet} class="printed" role="img" aria-label=${alt}></canvas>`}</span>`
+}
+
+/** The picture, set in so much room. A little smaller than elsewhere: a phone is held closer. */
+function draw(image, sheet, room) {
+  const scale = SCALE * 0.92, { naturalWidth: width, naturalHeight: height } = image, read = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })
+  read.fillStyle = '#fff'; read.fillRect(0, 0, width, height); read.drawImage(image, 0, 0); const { data } = read.getImageData(0, 0, width, height)
+  const ink = at => Math.min(data[at], data[at + 1], data[at + 2]), set = wrap({ width, height, dark: (x, y) => ink((y * width + x) * 4) < 244, strong: (x, y) => ink((y * width + x) * 4) < 170 }, room / scale) ?? { width, height, pieces: [[0, 0, width, height, 0, 0, 1]] }, sharp = scale * Math.max(1, devicePixelRatio)
+  sheet.width = Math.ceil(set.width * sharp); sheet.height = Math.ceil(set.height * sharp); sheet.style.width = `${set.width * scale}px`; sheet.style.height = `${set.height * scale}px`
+  const pen = sheet.getContext('2d'); pen.fillStyle = '#fff'; pen.fillRect(0, 0, sheet.width, sheet.height); pen.imageSmoothingQuality = 'high'
+  for (const [x, y, w, h, toX, toY, s] of set.pieces) pen.drawImage(image, x, y, w, h, toX * sharp, toY * sharp, w * s * sharp, h * s * sharp)
+}
 
 const SPOKEN = { one: '', many: 'one or more are right', number: 'type a number', truth: 'true or false', written: 'mark it yourself' }
 /** What there is to choose from when it isn't printed. */

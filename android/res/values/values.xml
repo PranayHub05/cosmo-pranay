@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="name">Cosmo</string>
+  <color name="sky">#12161f</color>
+  <color name="paper">#f5f7f2</color>
+  <!-- The page asks the window whether it is light or dark. -->
+  <style name="Window" parent="@android:style/Theme.Material.Light.NoActionBar"><item name="android:windowBackground">@color/paper</item></style>
+</resources>

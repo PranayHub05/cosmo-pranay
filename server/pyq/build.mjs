@@ -16,10 +16,10 @@ const readBook = (file, step) => new Promise((done, fail) => { const list = []; 
 
 /** What a book takes while it is read, in bytes. */
 const EACH = 450e6
-/** Reads the books, as many at once as the free memory allows, and writes the bank to `out`. `step` is called for every page, and with true for every question. */
+/** Reads the books, as many at once as the free memory allows (on a phone one after the other: Android ends an app that takes too much), and writes the bank to `out`. `step` is called for every page, and with true for every question. */
 export async function build(files, out, { step } = {}) {
   const books = [], queue = files.entries(), reader = async () => { for (const [i, f] of queue) books[i] = await readBook(f, step) }
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(files.length, Math.floor(freemem() / EACH), availableParallelism() - 1)) }, reader))
+  await Promise.all(Array.from({ length: process.platform === 'android' ? 1 : Math.max(1, Math.min(files.length, Math.floor(freemem() / EACH), availableParallelism() - 1)) }, reader))
   mkdirSync(dirname(out), { recursive: true }); rmSync(out, { force: true })
   const db = new DatabaseSync(out)
   db.exec(`pragma journal_mode = off;

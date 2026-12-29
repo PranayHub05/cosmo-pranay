@@ -33,6 +33,9 @@ export function Chart({ title, note, figures, head, rows, children, legend, clas
 
 const Tip = ({ x, y, width, lines }) => html`<div class="tip" role="status" style=${`left:${Math.max(70, Math.min(width - 70, x))}px;top:${y}px`}>${lines.map(([value, name, key]) => html`<div><b>${value}</b>${name && html`<span>${key && html`<i class=${key}></i>`}${name}</span>`}</div>`)}</div>`
 
+/** A mouse points by hovering, a finger by a tap: what it pointed at stays until it taps elsewhere. */
+const pointed = f => ({ onPointerMove: f, onPointerDown: f }), left0 = set => e => { if (e.pointerType !== 'touch') set(null) }
+
 /** Moves along the marks with the arrow keys, as the pointer does by hovering. */
 const keys = (n, at, set) => ({ tabindex: 0, onFocus: () => at == null && set(n - 1), onBlur: () => set(null), onKeyDown: e => {
   const to = { ArrowLeft: (at ?? n) - 1, ArrowRight: (at ?? -1) + 1, Home: 0, End: n - 1 }[e.key]
@@ -48,8 +51,8 @@ const keys = (n, at, set) => ({ tabindex: 0, onFocus: () => at == null && set(n 
 function Steps({ data, most, format, line, mark, edges, height = 200, label, children }) {
   const [ref, w] = useWidth(), [at, set] = useState(null), ticks = scale(most), high = ticks.at(-1), left = 12 + Math.max(...ticks.map(t => format(t).length)) * 7.4, right = w - margin(line) - 2, slot = Math.max(0, right - left) / data.length, y = v => TOP + (1 - v / high) * (height - TOP - FOOT), mid = i => left + slot * (i + 0.5)
   let shown = -Infinity
-  return html`<div class="plot" ref=${ref} style=${`height:${height}px`} onPointerLeave=${() => set(null)}>${w > 0 && html`
-    <svg width=${w} height=${height} role="img" aria-label=${label} ...${keys(data.length, at, set)} onPointerMove=${e => { const i = Math.floor((e.offsetX - left) / slot); set(i >= 0 && i < data.length ? i : null) }}>
+  return html`<div class="plot" ref=${ref} style=${`height:${height}px`} onPointerLeave=${left0(set)}>${w > 0 && html`
+    <svg width=${w} height=${height} role="img" aria-label=${label} ...${keys(data.length, at, set)} ...${pointed(e => { const i = Math.floor((e.offsetX - left) / slot); set(i >= 0 && i < data.length ? i : null) })}>
       ${at != null && data[at] && html`<rect class="pointed" x=${left + slot * at} width=${slot} y=${TOP} height=${height - TOP - FOOT} />`}
       ${ticks.map(t => html`<line class=${t ? 'grid' : 'base'} x1=${left} x2=${right} y1=${y(t)} y2=${y(t)} /><text class="y" x=${left - 8} y=${y(t) + 4}>${format(t)}</text>`)}
       ${children({ mid, slot, y })}
@@ -92,12 +95,13 @@ export function Lines({ series, low = 0, height = 200, xTicks, format, tip, dots
   const [ref, w] = useWidth(), [at, set] = useState(null), left = 44, right = Math.max(12, margin(line)), xs = series.flatMap(l => l.points.map(p => p[0])), a = Math.min(...xs), b = Math.max(...xs)
   const x = v => left + (v - a) / (b - a || 1) * (w - left - right), y = v => TOP + (1 - (v - low) / (1 - low)) * (height - TOP - FOOT), ticks = [low, (1 + low) / 2, 1], stops = [...new Set(xs)].sort((p, q) => p - q)
   const path = points => points.map(([px, py], i) => `${i ? 'L' : 'M'}${x(px).toFixed(1)} ${y(Math.max(low, py)).toFixed(1)}`).join('')
+  let shown = -Infinity // a name that would run into the one before is left out
   const nearest = px => stops.reduce((m, v, i) => (Math.abs(x(v) - px) < Math.abs(x(stops[m]) - px) ? i : m), 0), here = at == null ? null : stops[at]
   const valueAt = (points, v) => { const i = points.findLastIndex(p => p[0] <= v); if (i < 0) return null; const [x0, y0] = points[i], [x1, y1] = points[i + 1] ?? points[i]; return x1 > x0 ? y0 + (y1 - y0) * (v - x0) / (x1 - x0) : y0 }
-  return html`<div class="plot" ref=${ref} style=${`height:${height}px`} onPointerLeave=${() => set(null)}>${w > 0 && html`
-    <svg width=${w} height=${height} role="img" aria-label=${label} ...${keys(stops.length, at, set)} onPointerMove=${e => set(nearest(e.offsetX))}>
+  return html`<div class="plot" ref=${ref} style=${`height:${height}px`} onPointerLeave=${left0(set)}>${w > 0 && html`
+    <svg width=${w} height=${height} role="img" aria-label=${label} ...${keys(stops.length, at, set)} ...${pointed(e => set(nearest(e.offsetX)))}>
       ${ticks.map(t => html`<line class=${t === low ? 'base' : 'grid'} x1=${left} x2=${w - right} y1=${y(t)} y2=${y(t)} /><text class="y" x=${left - 8} y=${y(t) + 4}>${format(t)}</text>`)}
-      ${xTicks.filter(([v]) => v >= a && v <= b).map(([v, t]) => html`<text class="x" x=${Math.min(w - right - t.length * 3, Math.max(left + t.length * 3, x(v)))} y=${height - 6}>${t}</text>`)}
+      ${xTicks.filter(([v]) => v >= a && v <= b).map(([v, t]) => { const to = Math.min(w - right - t.length * 3, Math.max(left + t.length * 3, x(v))); if (to - t.length * 3.5 < shown) return null; shown = to + t.length * 3.5 + 6; return html`<text class="x" x=${to} y=${height - 6}>${t}</text>` })}
       ${line && html`<${Mark} left=${left} right=${w - right} y=${y(line.value)} name=${line.name} />`}
       ${now != null && html`<line class="now-line" x1=${x(now)} x2=${x(now)} y1=${TOP} y2=${height - FOOT} />`}
       ${series.map(l => (now == null ? html`<path class=${`line ${l.key}`} d=${path(l.points)} />` : html`<path class=${`line ${l.key}`} d=${path([...l.points.filter(p => p[0] <= now), [now, valueAt(l.points, now)]])} /><path class=${`line ${l.key} ahead`} d=${path([[now, valueAt(l.points, now)], ...l.points.filter(p => p[0] > now)])} />`))}

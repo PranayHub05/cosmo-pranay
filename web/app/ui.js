@@ -1,5 +1,5 @@
 // The small pieces screens are made of.
-import { change, classes, html, percent, shared, useEffect, useLayoutEffect, useRef, useState } from './lib.js'
+import { change, classes, go, html, percent, shared, useEffect, useLayoutEffect, useRef, useState } from './lib.js'
 
 const PATHS = {
   panel: 'M4 5h16v14H4zM9.5 5v14', shuffle: 'M4 7h3.5l9 10H20M4 17h3.5l2.4-2.7M14 9.8L16.5 7H20M17.5 4.5L20 7l-2.5 2.5M17.5 14.5L20 17l-2.5 2.5',
@@ -28,6 +28,16 @@ export function show(make) {
 }
 
 export const closeAll = () => { for (const d of open.get()) d.close() }
+/** The phone's Back: first out of a dialog, then back a page, and from Today out of Cosmo. */
+window.cosmoBack = () => {
+  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1); if (dialog) { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); return 'done' }
+  return /^#?\/?$/.test(location.hash) ? 'out' : 'back'
+}
+/** The phone's Back: first out of a dialog, then back a page, and from Today out of Cosmo. */
+window.cosmoBack = () => {
+  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1); if (dialog) { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); return 'done' }
+  return /^#?\/?$/.test(location.hash) ? 'out' : 'back'
+}
 // A link in a dialog, or the browser's own Back, leads away from it.
 addEventListener('hashchange', closeAll)
 

@@ -9,7 +9,9 @@ Pick a topic, study it, and see it again before you forget it.
 
 <a href="https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo-Setup.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/download-dark.webp"><img src="docs/download-light.webp" width="296" alt="Download for Windows"></picture></a>
 
-Free · Windows 10 or 11 · no account · [How to install](INSTALL.md) · [What’s new](CHANGELOG.md)
+**[Download for Android](https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo.apk)**
+
+Free · Windows 10 or 11 · Android 11 or newer · no account · [How to install](INSTALL.md) · [What’s new](CHANGELOG.md)
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.webp"><img src="docs/hero-light.webp" alt="Cosmo while you study: a large clock with 1:12:39 left on Memory management, in front of a forest in pixel art"></picture>
 
@@ -107,7 +109,7 @@ There are eight sceneries to choose from, and two more that turn up around Chris
 
 <img src="docs/sceneries.webp" alt="Golden hour by the lake, a misty mountain valley, a rainy bamboo grove, lanterns at night, a starry night, an aurora, a Christmas market on a frozen river, synthwave, and a chalkboard">
 
-## Everything stays on your computer
+## Everything stays on your device
 
 There is no account, and nobody else gets to see what you enter. Your record is one ordinary file that belongs to you, and Cosmo keeps a copy of each of the last 14 days.
 
@@ -115,10 +117,19 @@ It goes online only for your YouTube playlists, to get the questions once, to lo
 
 ## Get Cosmo
 
+**On Windows**
+
 1. **[Download it](https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo-Setup.exe)** (118 MB) and double-click the file.
 2. Windows doesn’t know Cosmo yet and will warn you. Choose **More info**, then **Run anyway**.
 3. Accept the [terms and conditions](https://cosmo-gate.vercel.app/terms), and choose the folder and the shortcuts.
 4. Cosmo opens. Pick your first topic.
+
+**On Android**
+
+1. Open **[Cosmo.apk](https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo.apk)** (42 MB) on your phone, and tap it once it is there.
+2. Android asks whether your browser may install apps. Allow it, then tap **Install**.
+
+The phone and the computer each keep a record of their own. Export and Import move one over to the other.
 
 [INSTALL.md](INSTALL.md) has the rest: every screen in detail, the keys, where your data is, and how to build Cosmo yourself.
 

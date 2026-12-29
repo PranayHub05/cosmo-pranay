@@ -9,6 +9,11 @@ second number, corrections the third.
 
 ### Added
 
+- **Cosmo for Android:** the same Cosmo as an app for phones with Android 11 or newer, `Cosmo.apk`. The clock goes on while the screen is off, shows the time left as a notification, and rings when a block or a break
+  is over. The phone and the computer each keep a record of their own: Export and Import move it over.
+- **Questions in a narrow window:** the lines are wrapped anew, so that they can be read on a phone. A tap shows the question as it is printed.
+- **By touch:** hold a pick on today’s list to move it, and tap a graph for its numbers.
+- **The questions** can also be taken over from another Cosmo of yours: choose its `questions.db` instead of the books.
 - **Practice:** a button at the top left of a question leads back to all questions, when you are done solving.
 - **Mixed tests:** Cancel test gives a running test up. Nothing of it is kept, neither your answers nor the time.
 - **Topics** have four times now: lectures, book, notes and PYQs. Books have their own, and the time of notes and PYQs is shown too. Stats shows the four apart as well.
@@ -31,6 +36,8 @@ second number, corrections the third.
 - **PYQs with the clock on:** a question of another topic takes its time to that topic.
 - **Practice during a mixed test** no longer shortens the test’s time.
 - **Pages:** if one can’t be shown, it says so, and the others and the forest stay as they are.
+- **A topic’s memory graph** no longer writes dates over each other in a narrow window.
+- Project: Windows and Android are packed from the same code, and only go out together. `test/phone.test.mjs` and a simulated phone on GitHub try the Android side.
 - Project: `test/tracking.test.mjs` goes through every way to study, and checks that all times add up.
 
 ## [1.2.2] - 2026-12-29

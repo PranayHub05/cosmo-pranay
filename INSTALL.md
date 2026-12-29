@@ -4,12 +4,19 @@ How to install it, what every screen does, where your data is, and how to work o
 
 ## Install
 
-Cosmo is an app for Windows 10 and 11. **[Download it](https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo-Setup.exe)** and double-click it. Windows doesn't know Cosmo yet and will warn you: choose **More info**, then **Run anyway**.
+Cosmo is an app for Windows 10 and 11, and for Android phones from Android 11 on.
+
+**On Windows:** **[Download it](https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo-Setup.exe)** and double-click it. Windows doesn't know Cosmo yet and will warn you: choose **More info**, then **Run anyway**.
 Accept the [terms and conditions](https://cosmo-gate.vercel.app/terms), choose the folder, and tick whether you want a shortcut on the desktop and in the start menu. It needs no administrator.
 Cosmo always gets a folder of its own, called Cosmo, inside the one you choose. Don't keep anything else in it: an update and the uninstaller remove the whole folder.
 From version 1.1 on Cosmo updates itself: it fetches a newer version in the background, says so on Today, and installs it when you close it, but never while a block or a test
 is running. Settings has a switch for that, and at the bottom a button that looks for a newer version right away.
 A newer installer goes over the old one just as well, however many versions lie between. Your data stays, also when you uninstall Cosmo.
+
+**On Android:** open **[Cosmo.apk](https://github.com/dan-gsh/cosmo/releases/latest/download/Cosmo.apk)** on the phone and tap it once it is there. Android asks whether your browser may install apps: allow it, then tap **Install**.
+Cosmo fetches newer versions over Wi-Fi, and Today then has a button that installs them. The phone and the computer each keep a record of their own.
+To move yours, use **Export everything** on the one and **Import** on the other: what was there before gives way to it.
+Uninstalling Cosmo deletes its data on the phone. The daily copies in `Documents` stay, and **Import** takes one of them. In `Documents` Cosmo sees only the files it wrote itself since it was installed.
 
 **To propose a change:** press **Fork** on GitHub to get your own copy, let your Claude make the change there, and open a pull request. It reads [AGENTS.md](AGENTS.md)
 by itself, with all it has to know. Before the next change press **Sync fork**.
@@ -22,8 +29,13 @@ To work on Cosmo or to make the installer yourself you need [Node.js](https://no
     npm test
     npm run app:try  the app as people get it, but under another name and without an installer, in dist/try
     npm run app      makes the installer, in dist
+    npm run apk:try  the Android app under another name, CosmoTry.apk in dist, to copy to a phone
 
 None of these but the installer touches a Cosmo you have installed: they have data, a port and a name of their own. From the source the data is in the project's data folder.
+For the Android app you also need Java 17 or newer and three of Google's Android tools, in the folder that `ANDROID_HOME` names, or else in `cosmo-android` in your user folder:
+`build-tools/36.0.0`, `platforms/android-36` and, to install over a cable, `platform-tools`. `node tools/android-runtime.mjs` fetches Node for Android, once.
+In a browser, `/?phone` behind the address shows what a phone does differently.
+
 Don't try the installer out on a computer with a Cosmo in use: it takes the same place. GitHub does that whenever the app changes (`tools/try-installer.ps1`).
 
 ## Every day
@@ -244,7 +256,9 @@ If your data file is ever missing or empty, Cosmo doesn't begin anew by itself: 
 another computer. What was there before is kept beside the daily copies, as `before-import-…`; the last five of these stay. The `.db` files are ordinary [SQLite](https://sqlite.org) databases that other programs
 can open, and an exported file is JSON.
 
-If something goes wrong, `cosmo.log` in the first folder says what.
+On a phone, the first two are in the app itself, where only Cosmo can reach them, and the copies are in `Documents/Cosmo backups`.
+
+If something goes wrong, `cosmo.log` in the first folder says what. On a phone, Cosmo offers to copy the details if it can't go on.
 
 Before a new version changes the data file, Cosmo puts a copy of it in `AppData\Roaming\Cosmo\backups`, as `before-update-…`. The change goes through completely, or the file stays as it was.
 Afterwards everything that was in it before is compared, value by value. If Cosmo can't open at all, it looks for a newer version and offers to install it.
@@ -260,18 +274,23 @@ Then type the playlist's length by hand, or enter a free YouTube Data API key in
 ## A new version
 
 1. Try every change on this computer first. `npm run demo` opens Cosmo in the browser with made-up data.
-2. When it is as it should be: `npm test`, then `npm run app:try` for the app itself.
+2. When it is as it should be: `npm test`, then `npm run app:try` and `npm run apk:try` for the apps themselves.
 3. Give it a number with `npm version 1.1.0 --no-git-tag-version`. In `CHANGELOG.md`, **Unreleased** becomes that number with the date, and an empty Unreleased begins above it.
    Put the number on the website too (`site/index.html`), and run `node tools/sample.mjs`: it leaves a data file of this version for all later ones to be tested with.
    Tests check that nothing of this was forgotten.
-4. Commit, and push the tag, `v1.1.0`. GitHub installs it over the versions that were released, lets Cosmo update itself, and only then puts it up for download, with that part of the
-   changelog as its text. From then on it reaches everyone who has Cosmo, by itself.
+4. Commit, and push the tag, `v1.1.0`. GitHub installs it over the versions that were released, lets Cosmo update itself, tries the Android app on a simulated phone, and only then puts
+   both up for download, with that part of the changelog as its text. If one of them fails, neither goes out. From then on it reaches everyone who has Cosmo, by itself.
 5. Once it is there, push `main`. The website follows.
+
+The Android app is signed with a key that `tools/android-key.ps1` makes once. **Keep a copy of it somewhere safe:** Android updates a Cosmo only with one that has the same key.
+A newer Node for Android: `node tools/android-runtime.mjs --newest`. Then put the packages from `android/runtime` into the release `android-runtime`, as Termux deletes them after a while.
 
 ## Where things are
 
     desktop/main.mjs      the app's window; program.mjs runs the program below beside it
+    android/              the same for Android: the window, the clock's notification and alarm, and updates in src/, and program.mjs, which runs the program below beside it
     desktop/installer.nsh what the installer asks: the terms, and the shortcuts
+    server/program.mjs    the program as an app runs it, and how the two talk
     server/main.mjs       starts the program: the data file, its copies, and the screens
     server/today.mjs      what Today shows: your list, and what is scheduled
     server/calendar.mjs   which day each review falls on
@@ -291,14 +310,16 @@ Then type the playlist's length by hand, or enter a free YouTube Data API key in
     server/               also planning, playlists, the demo and the API
     server/forest/        what the forest shows, worked out from your study
     web/app/              the screens: today.js with schedule.js and add.js, focus.js, session.js, practice.js with mixed.js, syllabus.js, stats.js, settings.js; signs.js has the subjects' icons
+    web/app/wrap.js       wraps the lines of a question anew for a narrow window
     web/app/player.js     the video below the timer; watching.js tells from its progress bar what was really watched
     web/forest/           Memory Forest's renderer, unchanged
     tools/icon.mjs        draws the app's icon; try-installer.ps1 installs, updates and removes Cosmo on GitHub's computers; sample.mjs makes the data files in test/data
+    tools/apk.mjs         packs the Android app; android-runtime.mjs prepares Node for it, try-apk.mjs tries it on a simulated phone, android-key.ps1 makes its key, bell.mjs its bell
     site/                 the page with the download, https://cosmo-gate.vercel.app, and the terms and conditions; vercel.json says how Vercel serves it
     docs/                 the pictures in the README
     AGENTS.md             the rules for changing Cosmo, for people and their AI agents
     CHANGELOG.md          what is new in each version; tools/changes.mjs gives a release its part of it
-    .github/workflows/    release.yml: pull requests and pushes that change the app are tested on GitHub's computers, installer included; a tag such as v1.0.0 also puts it up for download
+    .github/workflows/    release.yml: pull requests and pushes that change the app are tested on GitHub's computers, installer and simulated phone included; a tag such as v1.0.0 also puts both up for download
     test/                 the tests
 
 ## Credits
@@ -309,6 +330,7 @@ changed to count study time instead of cards. `web/app/forest.js` changes two th
 once there are more than 60, and the old round trees of the Frozen river market, which keep one crown. The add-on can be supported [on Patreon](https://www.patreon.com/BarakLevy).
 
 Questions: [GATE Overflow](https://gateoverflow.in), its contributors' topic-wise books.
+Node on Android is the build of [Termux](https://termux.dev), with OpenSSL, ICU, SQLite, c-ares, zlib and LLVM's libc++, each under its own free licence.
 Scheduling: [ts-fsrs and the FSRS optimizer](https://github.com/open-spaced-repetition) (MIT).
 Interface: [Preact](https://preactjs.com) (MIT), [htm](https://github.com/developit/htm) (Apache 2.0).
 Type: Atkinson Hyperlegible Next and Mono, by the Braille Institute (SIL Open Font License).
