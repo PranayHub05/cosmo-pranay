@@ -180,28 +180,27 @@ export function finishAfter(today, remaining, rate, studyDays, first = rate) {
   return left > 1e-6 ? null : d
 }
 
-/** The coming days of a goal: how much time, which pages or how many questions fall on each. */
+/** The coming days of a goal: how much time, which pages or how many questions fall on each. Things you count come whole: at one every other day, the days between have none and are left out. */
 export function schedule(goal, plan, { today, studyDays, limit = 400 }) {
   if (!plan.remaining) return []
   const perDay = goal.per_day || (goal.deadline && !plan.late ? plan.quota || dailyFrom(goal, plan, today, studyDays) : plan.rate || plan.quota)
   if (!(perDay > 0)) return []
-  const out = []
-  let day = today, left = plan.remaining, room = isStudyDay(today, studyDays) ? plan.leftToday : 0
-  const slots = []
-  while (left > 1e-6 && slots.length < limit && daysBetween(today, day) < LONGEST) {
-    if (room > 1e-6) { const take = Math.min(room, left); slots.push({ day, amount: take }); left -= take }
+  const out = [], whole = goal.kind === 'book' || goal.kind === 'questions'
+  let day = today, passed = 0, given = 0, page = plan.nextAt, room = isStudyDay(today, studyDays) ? plan.leftToday : 0
+  while (plan.remaining - passed > 1e-6 && out.length < limit && daysBetween(today, day) < LONGEST) {
+    passed = Math.min(plan.remaining, passed + room)
+    const amount = (whole ? Math.round(passed + 1e-9) : passed) - given
+    if (amount > 1e-6) {
+      given += amount
+      if (goal.kind === 'book') {
+        const to = Math.min(goal.total, page + amount - 1)
+        out.push({ day, amount: to - page + 1, from: page, to, titles: chaptersIn(goal, page, to) })
+        page = to + 1
+        if (page > goal.total) break
+      } else out.push({ day, amount })
+    }
     day = addDays(day, 1)
     room = isStudyDay(day, studyDays) ? perDay : 0
-  }
-  let page = plan.nextAt
-  for (const s of slots) {
-    const amount = goal.kind === 'hours' || goal.kind === 'playlist' ? s.amount : Math.round(s.amount) // time, or things you count
-    if (goal.kind === 'book') {
-      const to = Math.min(goal.total, page + Math.max(1, amount) - 1)
-      out.push({ day: s.day, amount: to - page + 1, from: page, to, titles: chaptersIn(goal, page, to) })
-      page = to + 1
-      if (page > goal.total) break
-    } else out.push({ day: s.day, amount })
   }
   return out
 }

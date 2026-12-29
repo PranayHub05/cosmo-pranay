@@ -7,8 +7,21 @@ second number, corrections the third.
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-29
+
+### Changed
+
+- **Reviews** get at least half of your daily target, however much you studied lately.
+- **Look for new videos** also takes over a video’s new length.
+
 ### Fixed
 
+- **Preparation score:** a question left open on the screen no longer pulls it down. For your pace, each counts for 10 minutes at most.
+- **Reviews** no longer shrink to one a day when reviews are all you still do, as in the weeks before the exam.
+- **Coming days** of a question set or a book you use now and then: a question every few days, instead of “0 questions” on every one.
+- **Playlists:** how far you are stays right when you move a session to another playlist and back, change an earlier one, or delete one.
+- **Finished sets and books** are taken up again when you raise their total, and finished when you lower it to what you have done.
+- Project: a block begun in the break with something new takes nothing over from the one before.
 - Project: the installer’s test waits for each page to appear.
 
 ## [1.2.1] - 2026-12-29
@@ -110,7 +123,8 @@ The first version.
 - **The forest:** a tree for every day you study, animals for your streaks, and a calendar of the year.
 - **Your data:** plain files on your computer, with a copy for each of the last 14 days.
 
-[Unreleased]: https://github.com/dan-gsh/cosmo/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/dan-gsh/cosmo/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/dan-gsh/cosmo/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/dan-gsh/cosmo/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/dan-gsh/cosmo/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/dan-gsh/cosmo/compare/v1.1.0...v1.1.1

@@ -293,8 +293,18 @@ export function createStore(db, { clock = Date.now } = {}) {
     const g = withItems(goalRow(id))
     return g.kind === 'playlist' && g.items.some(i => i.ref) ? videosOf(g.items, watchedOf(id), progress(g, sessionsOf(id)).done) : null
   }
-  /** The stretches watched of a playlist, but for those of one session. */
-  const watchedOf = (id, except = null) => q('select w.* from watched w join goal_items i on i.id = w.item_id where i.goal_id = ? and w.session_id is not ? order by w.at, w.id').all(id, except)
+  /** The stretches watched of a playlist. A session that belongs to another one now keeps its own, but they count only once it is back. */
+  const watchedOf = id => q('select w.* from watched w join goal_items i on i.id = w.item_id join sessions s on s.id = w.session_id where i.goal_id = ? and s.goal_id = i.goal_id order by w.at, w.id').all(id)
+  /** What the player saw says how far a playlist is, whatever the clock or you say about the time. Each session counts what none before it had seen, so that changing or deleting one leaves the others right. */
+  function recount(id) {
+    const g = withItems(goalRow(id)), own = Map.groupBy(watchedOf(id), w => w.session_id), seen = new Map()
+    for (const s of own.size ? sessionsOf(id) : []) {
+      const mine = own.get(s.id); if (!mine) continue
+      const amount = newlySeen(g.items, [...new Set(mine.map(w => w.item_id))].flatMap(v => seen.get(v) ?? []), mine)
+      if (amount !== s.amount) q('update sessions set amount = ? where id = ?').run(amount, s.id)
+      for (const w of mine) seen.set(w.item_id, [...(seen.get(w.item_id) ?? []), w])
+    }
+  }
 
   function goal(id) {
     const g = planned(withItems(goalRow(id))), seen = videos(id)
@@ -351,6 +361,7 @@ export function createStore(db, { clock = Date.now } = {}) {
     const readTo = g.kind === 'book' && total < g.total ? q('select max(to_at) n from sessions where goal_id = ?').get(id).n ?? 0 : 0
     need(readTo <= total, `You have read up to page ${readTo}, so the book can’t end before that.`)
     tx(() => {
+      const full = isFull(id)
       if (p.items !== undefined && g.kind === 'book') { q('delete from goal_items where goal_id = ?').run(id); putItems(id, cleanItems('book', p.items, total)) }
       update('goals', id, {
         title: p.title !== undefined && (need(str(p.title, 300, 'title'), 'Give the goal a name.'), str(p.title, 300, 'title')),
@@ -361,6 +372,8 @@ export function createStore(db, { clock = Date.now } = {}) {
       })
       // Sessions about a topic keep that topic's subject.
       if (p.subject_id !== undefined) q('update sessions set subject_id = ? where goal_id = ? and id not in (select session_id from session_topics)').run(p.subject_id, id)
+      // Another total may finish it, or leave something to do again. What you say about that yourself stands.
+      if (p.status === undefined && isFull(id) !== full) settle(id, full)
     })
   }
 
@@ -376,20 +389,20 @@ export function createStore(db, { clock = Date.now } = {}) {
     })
   }
 
-  /** The playlist as it is on YouTube now: its order, its titles, what is new. A video that is gone there goes here too, unless something of it was watched. */
+  /** The playlist as it is on YouTube now: its order, its titles and lengths, what is new. A video that is gone there goes here too, unless something of it was watched. */
   function followPlaylist(id, videos) {
     return tx(() => {
       const g = withItems(goalRow(id)), full = isFull(id), seen = new Map((videosOf(g.items, watchedOf(id), progress(g, sessionsOf(id)).done)).items.map(v => [v.id, v.seen > 0])), clock = read('timer'), playing = new Set([clock, clock?.back].flatMap(s => [s?.video, ...(s?.watched ?? [])]).map(v => v?.item_id))
-      const known = Map.groupBy(g.items, i => i.ref), list = cleanItems('playlist', videos).map(v => { const old = known.get(v.ref)?.shift(); return old ? { ...old, title: v.title } : v }), here = new Set(list.map(v => v.id))
-      const gone = g.items.filter(i => !here.has(i.id)), stay = gone.filter(i => !i.ref || seen.get(i.id) || playing.has(i.id)), added = list.filter(v => v.id == null).length
+      const known = Map.groupBy(g.items, i => i.ref), list = cleanItems('playlist', videos).map(v => { const old = known.get(v.ref)?.shift(); return old ? { ...old, title: v.title, seconds: v.seconds } : v }), here = new Set(list.map(v => v.id))
+      const gone = g.items.filter(i => !here.has(i.id)), stay = gone.filter(i => !i.ref || seen.get(i.id) || playing.has(i.id)), added = list.filter(v => v.id == null).length, was = new Map(g.items.map(i => [i.id, i.seconds])), changed = list.filter(v => v.id != null && v.seconds !== was.get(v.id)).length
       // One that stays keeps its place behind the video it came after.
       for (const i of stay) { const before = g.items.slice(0, g.items.indexOf(i)).findLast(b => list.some(v => v.id === b.id)); list.splice(before ? list.findIndex(v => v.id === before.id) + 1 : 0, 0, i) }
       for (const i of gone) if (!stay.includes(i)) q('delete from goal_items where id = ?').run(i.id)
       q('update goal_items set position = -position where goal_id = ?').run(id)
-      list.forEach((v, n) => (v.id == null ? putItems(id, [{ ...v, position: n + 1 }]) : q('update goal_items set position = ?, title = ? where id = ?').run(n + 1, v.title, v.id)))
+      list.forEach((v, n) => (v.id == null ? putItems(id, [{ ...v, position: n + 1 }]) : q('update goal_items set position = ?, title = ?, seconds = ? where id = ?').run(n + 1, v.title, v.seconds, v.id)))
       q("update goals set total = ?, status = case when ? > 0 and status = 'done' then 'active' else status end where id = ?").run(list.reduce((n, v) => n + v.seconds, 0), added, id)
-      settle(id, full)
-      return { added, removed: gone.length - stay.length }
+      recount(id); settle(id, full)
+      return { added, removed: gone.length - stay.length, changed }
     })
   }
 
@@ -434,10 +447,10 @@ export function createStore(db, { clock = Date.now } = {}) {
     return { s, g }
   }
 
-  /** The stretches of video a session is about: those given, or the ones it has, as long as it stays with its playlist. */
-  function stretchesOf(given, g, old) {
-    const known = g?.kind === 'playlist' && new Map(g.items.map(i => [i.id, i]))
-    if (!given) return !old ? null : known && old.goal_id === g.id ? q('select item_id, from_s, to_s, at from watched where session_id = ? order by at, id').all(old.id) : []
+  /** The stretches of video a session is about, if any are given: those of its playlist. Null leaves the ones it has. */
+  function stretchesOf(given, g) {
+    if (!given) return null
+    const known = g?.kind === 'playlist' && new Set(g.items.map(i => i.id))
     need(Array.isArray(given) && given.every(w => w && [w.item_id, w.from_s, w.to_s, w.at].every(n => Number.isInteger(n) && n >= 0)), 'That is not a part of a video.')
     return known ? given.filter(w => known.has(w.item_id) && w.to_s > w.from_s) : []
   }
@@ -469,9 +482,7 @@ export function createStore(db, { clock = Date.now } = {}) {
   function saveSession(input, id = null) {
     const old = id ? q('select * from sessions where id = ?').get(id) : null, was = old ? q('select topic_id, rating, fresh from session_topics where session_id = ?').get(id) : null
     need(!id || old, 'That session no longer exists.', 404)
-    const { s, g } = cleanSession(old ? { ...leftOf(old, input), ...input } : input), stretches = stretchesOf(input.watched, g, old)
-    // What the player saw says how far the playlist is, whatever the clock or you say about the time.
-    if (stretches?.length) s.amount = newlySeen(g.items, watchedOf(g.id, id), stretches)
+    const { s, g } = cleanSession(old ? { ...leftOf(old, input), ...input } : input), stretches = stretchesOf(input.watched, g)
     const touched = [...new Set([old?.goal_id, g?.id].filter(x => x != null))]
     const out = tx(() => {
       const full = new Map(touched.map(t => [t, isFull(t)])), names = Object.keys(s)
@@ -485,7 +496,7 @@ export function createStore(db, { clock = Date.now } = {}) {
         if (topicId != null) q('insert into session_topics(session_id, topic_id, rating, fresh) values (?, ?, ?, ?)').run(id, topicId, rating, fresh)
       }
       if (stretches) { q('delete from watched where session_id = ?').run(id); for (const w of stretches) q('insert into watched(session_id, item_id, from_s, to_s, at) values (?, ?, ?, ?, ?)').run(id, w.item_id, w.from_s, w.to_s, w.at) }
-      touched.forEach(t => settle(t, full.get(t)))
+      touched.forEach(t => { recount(t); settle(t, full.get(t)) })
       return { id, finished: touched.some(t => !full.get(t) && isFull(t)) }
     })
     refit()
@@ -498,7 +509,7 @@ export function createStore(db, { clock = Date.now } = {}) {
     tx(() => {
       const full = s.goal_id != null && isFull(s.goal_id)
       q('delete from sessions where id = ?').run(id)
-      if (s.goal_id != null) settle(s.goal_id, full)
+      if (s.goal_id != null) { recount(s.goal_id); settle(s.goal_id, full) }
       offTheClock()
     })
     refit()

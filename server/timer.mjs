@@ -116,7 +116,8 @@ export function createTimer(store) {
     start(input, s) {
       need(s?.phase !== 'focus', 'A session is already running.', 409)
       const over = s ? Math.max(0, now() - s.startedAt - s.length) : 0, picked = ['todo_id', 'kind', 'goal_id', 'topic_id'].some(k => input[k] !== undefined)
-      return { state: begin(s && !picked ? { ...input, ...afterReview(s) } : input, s && { ...s, topic_id: sameTopic(s) }, s && { round: s.round + 1, lost: over }) }
+      // The same as before the break, or something else: then nothing of the block before goes along.
+      return { state: begin(s && !picked ? { ...input, ...afterReview(s) } : input, s && !picked ? { ...s, topic_id: sameTopic(s) } : null, s && { round: s.round + 1, lost: over }) }
     },
     /** `gone`: the page was opened again, so nothing has played since the player was last heard of. */
     pause({ ago = 0, gone = false }, s) { focusing(s); return { state: s.pausedAt ? s : put({ ...s, pausedAt: gone && s.video ? s.seenAt : Math.max(s.resumedAt ?? s.startedAt, now() - since(ago)) }) } },

@@ -151,8 +151,8 @@ To review, close the book, write or say all you remember, check it, and rate tha
 day you would be about to forget. Your first ratings set how fast you forget compared with the average. From 64 on, its optimizer
 fits the whole curve to you.
 
-There is no fixed number of reviews. They get up to half of the time you usually study (the last two weeks; your daily target until there
-are a few days), at the minutes your reviews usually take. The most forgotten come first, and new notes never crowd out all of them. What doesn't fit moves on to the next days by itself,
+There is no fixed number of reviews. They get up to half of the time you usually study (the last two weeks), and always up to half of your daily
+target, at the minutes your reviews usually take. The most forgotten come first, and new notes never crowd out all of them. What doesn't fit moves on to the next days by itself,
 so nothing is ever overdue. In the last 45 days before the exam, spare time goes to what would be weakest on the day.
 
 **The exam date** (6 February 2028) is a placeholder: GATE 2028 has not been announced. Change it in Settings once it is.

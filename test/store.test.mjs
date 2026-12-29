@@ -173,7 +173,7 @@ test('a playlist counts hours, whatever was watched, and new videos make it long
   assert.deepEqual([store.goal(id).total, done(), store.goals()[0].next], [3600, 600, null])
   study(27, 10, { goal_id: id, topic_id: topic, from_at: 2, to_at: 3 })
   assert.deepEqual([done(), store.goal(id).sessions[0].from_at, store.goal(id).last_topic], [1500, null, topic], 'ten minutes at 1.5x is fifteen of video')
-  assert.deepEqual(store.followPlaylist(id, [...videos, { id: 'v3', title: 'L4', seconds: 60 }]), { added: 1, removed: 0 })
+  assert.deepEqual(store.followPlaylist(id, [...videos, { id: 'v3', title: 'L4', seconds: 60 }]), { added: 1, removed: 0, changed: 0 })
   assert.deepEqual(store.goal(id).items.map(i => [i.position, i.title]), [[1, 'L1'], [2, 'L2'], [3, 'L3'], [4, 'L4']])
   assert.equal(store.goal(id).total, 3660)
 })
@@ -181,10 +181,36 @@ test('a playlist counts hours, whatever was watched, and new videos make it long
 test('a playlist follows YouTube: its order, its titles, and what is gone from it, unless it was watched', () => {
   const { store, study } = open(), video = (n, title = `L${n}`) => ({ id: `v${n}`, title, seconds: 600 * n }), { id } = store.addGoal({ kind: 'playlist', title: 'OS', items: [1, 2, 3, 4].map(n => video(n)) }), ids = store.goal(id).items.map(i => i.id), now = () => store.goal(id).items.map(i => i.title)
   study(27, 10, { goal_id: id, watched: [{ item_id: ids[1], from_s: 0, to_s: 300, at: 1 }] })
-  assert.deepEqual(store.followPlaylist(id, [video(4), video(3, 'Threads'), video(5)]), { added: 1, removed: 1 })
+  assert.deepEqual(store.followPlaylist(id, [video(4), video(3, 'Threads'), video(5)]), { added: 1, removed: 1, changed: 0 })
   assert.deepEqual([now(), store.goal(id).total, store.goal(id).items.map(i => i.position)], [['L2', 'L4', 'Threads', 'L5'], 600 * (2 + 4 + 3 + 5), [1, 2, 3, 4]], 'the second was begun, the first never')
   assert.deepEqual([store.goal(id).items[1].id, store.goal(id).plan.done], [ids[3], 300])
-  assert.deepEqual(store.followPlaylist(id, [video(4), video(3, 'Threads'), video(5)]), { added: 0, removed: 0 }); assert.throws(() => study(27, 9, { goal_id: id, watched: [{ item_id: 'x', from_s: 0, to_s: 3, at: 1 }] }), /not a part of a video/)
+  assert.deepEqual(store.followPlaylist(id, [video(4), video(3, 'Threads'), video(5)]), { added: 0, removed: 0, changed: 0 }); assert.throws(() => study(27, 9, { goal_id: id, watched: [{ item_id: 'x', from_s: 0, to_s: 3, at: 1 }] }), /not a part of a video/)
+})
+
+test('how far a playlist is stays right when its sessions are moved, changed or deleted', async () => {
+  const { store } = open(at(27, 20)), list = n => store.addGoal({ kind: 'playlist', title: n, items: ['one', 'two'].map(v => ({ id: n + v, title: v, seconds: 1000 })) }).id, [a, b] = ['A', 'B'].map(list), video = store.goal(a).items[0].id, done = () => [a, b].map(id => store.goal(id).plan.done)
+  const watch = (hour, ...parts) => store.saveSession({ goal_id: a, started_at: at(27, hour), focus_s: 600, watched: parts.map(([from_s, to_s], i) => ({ item_id: video, from_s, to_s, at: at(27, hour) + i })) }).id
+  const twice = watch(8, [0, 300], [0, 300]); assert.deepEqual(done(), [300, 0]); store.saveSession({ goal_id: b }, twice); assert.deepEqual(done(), [0, 600], 'there it is ten minutes of something')
+  store.saveSession({ goal_id: null }, twice); store.saveSession({ goal_id: a }, twice); assert.deepEqual([done(), store.goal(a).items[0].seen], [[300, 0], 300], 'and back: what was watched twice counts once')
+  store.saveSession({ goal_id: b }, twice); const copy = open(at(27, 20)).store; await copy.importAll(JSON.parse(JSON.stringify(store.exportAll()))); copy.saveSession({ goal_id: a }, twice); assert.equal(copy.goal(a).plan.done, 300); store.removeSession(twice)
+  const first = watch(9, [0, 600]), again = watch(11, [0, 300]), later = watch(13, [600, 800]); assert.deepEqual(done(), [800, 0])
+  store.saveSession({ note: 'the second law' }, first); assert.deepEqual(done(), [800, 0], 'a note changes nothing'); store.removeSession(first); assert.deepEqual([done(), store.session(again).amount], [[500, 0], 300], 'what was seen again still was seen')
+  store.saveSession({ focus_s: 60 }, later); assert.deepEqual(done(), [500, 0], 'the video says how far you are, not the clock')
+})
+
+test('a video that got shorter or longer on YouTube counts as it is now', () => {
+  const { store } = open(), video = (n, seconds) => ({ id: `v${n}`, title: `L${n}`, seconds }), { id } = store.addGoal({ kind: 'playlist', title: 'P', items: [video(1, 1000), video(2, 1000)] }), [one, two] = store.goal(id).items.map(i => i.id), now = () => { const g = store.goal(id); return [g.total, g.plan.done, g.status] }
+  store.saveSession({ goal_id: id, started_at: at(27, 8), focus_s: 1000, watched: [{ item_id: one, from_s: 0, to_s: 1000, at: at(27, 9) }] }); assert.deepEqual(now(), [2000, 1000, 'active'])
+  assert.deepEqual(store.followPlaylist(id, [video(1, 400), video(2, 1000)]), { added: 0, removed: 0, changed: 1 }); assert.deepEqual(now(), [1400, 400, 'active'])
+  store.saveSession({ goal_id: id, started_at: at(27, 10), focus_s: 1000, watched: [{ item_id: two, from_s: 0, to_s: 1000, at: at(27, 11) }] }); assert.deepEqual(now(), [1400, 1400, 'done'])
+  store.followPlaylist(id, [video(1, 400), video(2, 1600)]); assert.deepEqual(now(), [2000, 1400, 'active'], 'there is something to watch again')
+})
+
+test('another total finishes a set, or leaves something to do again', () => {
+  const { store, study } = open(), { id } = store.addGoal({ kind: 'questions', title: 'PYQ', total: 20 }), now = () => { const g = store.goal(id); return [g.status, g.finished_day, g.plan.remaining] }
+  study(27, 60, { goal_id: id, amount: 20, correct: 10 }); assert.deepEqual(now(), ['done', '2026-12-27', 0])
+  store.editGoal(id, { total: 100 }); assert.deepEqual([now(), store.goals('active').length], [['active', null, 80], 1]); store.editGoal(id, { total: 20 }); assert.deepEqual(now(), ['done', '2026-12-27', 0])
+  store.editGoal(id, { status: 'active' }); store.editGoal(id, { title: 'PYQs' }); assert.equal(now()[0], 'active', 'you took it up again'); store.editGoal(id, { total: 50, status: 'done' }); store.editGoal(id, { total: 60 }); assert.equal(now()[0], 'done', 'and called it finished')
 })
 
 test('a day that begins at another hour moves all that was done around it', () => {

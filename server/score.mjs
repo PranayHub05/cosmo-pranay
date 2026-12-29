@@ -36,6 +36,8 @@ export const QUESTIONS = 65
 const PER_QUESTION = 100 / QUESTIONS
 /** Your pace goes by your last tries. Until you have some, by this many made-up ones, slower than the exam wants them. */
 const PACE_FROM = 100, PACE_START = { tries: 10, minutes: 4 }
+/** Nobody stays on a question for longer than this in the exam. One that was left open on the screen says nothing about your pace. */
+const LONGEST_TRY = 10 * 60
 
 const sigmoid = x => 1 / (1 + Math.exp(-x)), sum = (list, f = x => x) => list.reduce((n, x) => n + f(x), 0)
 
@@ -130,7 +132,7 @@ export function cautiousSkill(tries, topics, papers, standing) {
 /** Minutes you take for a mark. */
 export function paceOf(seconds) {
   const last = seconds.slice(-PACE_FROM)
-  return (PACE_START.tries * PACE_START.minutes + sum(last) / 60) / (PACE_START.tries + last.length) / PER_QUESTION
+  return (PACE_START.tries * PACE_START.minutes + sum(last, s => Math.min(s, LONGEST_TRY)) / 60) / (PACE_START.tries + last.length) / PER_QUESTION
 }
 
 /** With this many questions solved on a topic, its results say how you stand on it. With fewer, it counts as not tested. */

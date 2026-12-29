@@ -10,10 +10,26 @@ const plan = (topics, over) => Object.fromEntries(turns(topics, { today: TODAY, 
 
 test('what a day holds follows your hours, not a fixed number', () => {
   const at = (hours, reviews = []) => capacity({ days: Array(8).fill(hours * 3600), reviews, target: 4 * 3600 }).room
-  assert.deepEqual([2, 3.5, 6, 9].map(h => at(h)), [2, 4, 7, 11])
+  assert.deepEqual([2, 3.5, 6, 9].map(h => at(h)), [5, 5, 7, 11], 'half of a usual day, and never less than half of the four hours aimed for')
   assert.ok(at(3.5, Array(20).fill(10 * 60)) > at(3.5), 'quicker reviews: more of them fit')
   assert.equal(capacity({ days: [3600], reviews: [], target: 14_400 }).usual, 14_400, 'your target, until there are enough days')
-  assert.equal(capacity({ days: [600, 700, 650, 600, 620], reviews: [], target: 14_400 }).room, 1, 'always at least one')
+  assert.equal(capacity({ days: [600, 700, 650, 600, 620], reviews: [], target: 900 }).room, 1, 'always at least one')
+})
+
+test('when reviews are all you still do, they don’t get fewer and fewer', () => {
+  // 119 topics learned in ten weeks of four hours a day, then only what is listed, nine in ten remembered.
+  let seed = 11; const chance = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+  const model = createModel(), start = new Date(2026, 11, 28, 12).getTime(), topics = Array.from({ length: 119 }, (_, id) => ({ id, events: [] })), spent = [], waits = []; let next = 0, least = Infinity
+  for (let n = 0; n < 210; n++) {
+    const today = addDays(TODAY, n), now = start + n * DAY_MS, learning = n < 70, { room } = capacity({ days: spent.slice(-14).filter(Boolean), reviews: Array(20).fill(1500), target: 14_400 })
+    if (learning) for (let i = 0; i < 2; i++) topics[next++ % 119].events.push({ at: now, day: today, rating: null, fresh: true })
+    const seen = topics.filter(t => t.events.length).map(t => ({ ...t, ...describeTopic(model, t.events, { now, today, retention: 0.9, cuts: { again: 3, hard: 5, good: 8 } }) }))
+    const day = turns(seen.map(t => ({ ...t, learning: t.status === 'learning' })), { today, studyDays: EVERY, room, recall: (t, on) => (t.state ? model.recall(t.state, daysBetween(t.lastDay, on)) : 0) }), list = seen.filter(t => day.get(t.id) === today)
+    if (!learning) { least = Math.min(least, room); waits.push(...seen.filter(t => t.due <= today && !list.includes(t)).map(t => daysBetween(t.due, today))) }
+    for (const t of list) t.events.push({ at: now + 1, day: today, rating: chance() < 0.9 ? 8 : 2 })
+    spent.push((learning ? 14_400 : 0) + list.length * 1500)
+  }
+  assert.equal(least, 5); assert.ok(Math.max(0, ...waits) <= 3, `the longest wait is ${Math.max(0, ...waits)} days`)
 })
 
 test('the most forgotten come first, and the rest moves on by itself', () => {

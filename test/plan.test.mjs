@@ -68,6 +68,13 @@ test('book pages are scheduled with their chapters', () => {
     [today, 1, 40, 'Processes'], [addDays(today, 1), 41, 80, 'Processes+Threads'], [addDays(today, 2), 81, 100, 'Threads']])
 })
 
+test('a set that is used now and then: a question every few days, not none on every day', () => {
+  const days = (perWeek, total) => { const g = goal({ kind: 'questions', total }), plan = { ...planGoal(g, [], { today, studyDays: every }), rate: perWeek / 7 }; return schedule(g, plan, { today, studyDays: every }) }, sum = list => list.reduce((n, d) => n + d.amount, 0)
+  const few = days(3, 60), some = days(10, 440); assert.deepEqual([few, some].map(l => [sum(l), l.some(d => d.amount < 1 || !Number.isInteger(d.amount))]), [[60, false], [440, false]])
+  assert.deepEqual([few.length, few.slice(0, 3).map(d => d.day)], [60, [2, 4, 6].map(n => addDays(today, n))]); assert.equal(few.at(-1).day, addDays(today, 139), 'sixty at three a week take twenty weeks'); assert.equal(days(3, 482).length, 400)
+  const book = goal({ total: 10 }), read = schedule(book, { ...planGoal(book, [], { today, studyDays: every }), rate: 0.5 }, { today, studyDays: every }); assert.deepEqual([read.length, read.at(-1).to, read.at(-1).day], [10, 10, addDays(today, 19)])
+})
+
 test('a new book gets an end date from the books before it', () => {
   const old = [goal({ id: 7, title: 'CLRS', total: 200, status: 'done', start_day: '2026-10-01', finished_day: '2026-10-20' }), goal({ id: 8, title: 'Morris Mano', total: 100, status: 'done', start_day: '2026-11-01', finished_day: '2026-11-10' })]
   const log = { 7: Array.from({ length: 20 }, (_, i) => read(addDays('2026-10-01', i), i * 10 + 1, i * 10 + 10, 60)), 8: Array.from({ length: 10 }, (_, i) => read(addDays('2026-11-01', i), i * 10 + 1, i * 10 + 10, 30)) }

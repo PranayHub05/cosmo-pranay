@@ -165,7 +165,7 @@ export function GoalPage({ at: [id] }) {
     setBusy(true)
     const out = await attempt('POST', `/goals/${g.id}/refresh`)
     setBusy(false)
-    if (out) toast([out.added && `${out.added} new video${s(out.added)}.`, out.removed && `${out.removed} that ${out.removed === 1 ? 'is' : 'are'} no longer in the playlist taken out.`].filter(Boolean).join(' ') || 'There is nothing new in the playlist.')
+    if (out) toast([out.added && `${out.added} new video${s(out.added)}.`, out.removed && `${out.removed} that ${out.removed === 1 ? 'is' : 'are'} no longer in the playlist taken out.`, out.changed && `${out.changed} ${out.changed === 1 ? 'has' : 'have'} another length now.`].filter(Boolean).join(' ') || 'There is nothing new in the playlist.')
   }
   async function remove() {
     const time = plan.spent > 0, sure = await ask(`Delete “${g.title}”?`, { yes: 'Delete', danger: true, text: time ? `The ${duration(plan.spent)} you logged on it stay in your record and your forest.` : 'Nothing was logged on it yet.' })

@@ -198,6 +198,13 @@ test('the session and the clock are written together, or neither', () => {
   assert.equal(timer.current().phase, 'focus'); act('stop'); assert.deepEqual(log().map(s => s.focus_s), [1800])
 })
 
+test('something new begun in the break takes nothing over from the block before', () => {
+  const { store, act, pass, log } = open(), t = store.topics()[0].id, { id } = store.addGoal({ kind: 'playlist', title: 'P', items: [{ id: 'a', title: 'A', seconds: 7200 }] }), todo = store.addTodo({ kind: 'study', goal_id: id })
+  const lecture = () => { const { state } = act('start', { todo_id: todo.id, topic_id: t }); act('resume'); pass(0.2); act('watch', { item_id: state.video.item_id, from: 0, to: 12 }); act('byhand'); pass(30); act('finish') }, about = s => [s.kind, s.goal_id, s.todo_id, s.topic_id, s.video]
+  lecture(); const { done } = store.goal(id).plan; assert.deepEqual(about(act('start', { kind: 'solve' }).state), ['solve', null, null, null, undefined]); pass(30); act('stop'); assert.deepEqual([log().filter(s => s.kind === 'questions').map(s => [s.goal_id, s.focus_s]), store.goal(id).plan.done], [[[null, 1800]], done])
+  lecture(); assert.deepEqual(about(act('start', { kind: 'study', topic_id: t }).state), ['study', null, null, t, undefined])
+})
+
 test('a distraction still being typed when the block ends goes along', () => {
   const { act, pass, log } = open()
   act('start'); pass(20); act('stop', { parked: ' call the bank ' }); assert.deepEqual([log()[0].distractions, log()[0].note], [1, '- call the bank'])
