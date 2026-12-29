@@ -39,7 +39,7 @@ Check 'the data and its copy are not' ((Test-Path "$data\cosmo.db") -and (Test-P
 
 # ---- somebody who comes from a version that was released, the first one and the latest: one step ahead or many
 $now = (Get-Content (Join-Path $PSScriptRoot '..\package.json') | ConvertFrom-Json).version
-$released = @((Invoke-RestMethod 'https://api.github.com/repos/dan-gsh/cosmo/releases?per_page=100' -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }) | ForEach-Object { $_.tag_name.TrimStart('v') } | Sort-Object { [version]$_ })
+$released = @((Invoke-RestMethod 'https://api.github.com/repos/dan-gsh/cosmo/releases?per_page=100' -Headers @{ Authorization = "Bearer $env:GH_TOKEN" }) | Where-Object { $_.tag_name -match '^v\d' } | ForEach-Object { $_.tag_name.TrimStart('v') } | Sort-Object { [version]$_ })
 foreach ($old in @($released | Select-Object -First 1; $released | Select-Object -Last 1) | Select-Object -Unique) {
   Start-Over
   $file = Join-Path $env:RUNNER_TEMP "Cosmo-$old.exe"; Invoke-WebRequest "https://github.com/dan-gsh/cosmo/releases/download/v$old/Cosmo-Setup.exe" -OutFile $file

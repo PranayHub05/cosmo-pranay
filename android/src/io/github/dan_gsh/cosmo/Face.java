@@ -42,10 +42,12 @@ public class Face extends Service {
     alarm(app, face);
     Intent self = new Intent(app, Face.class);
     if (face == null && !on) return;
-    app.getSystemService(NotificationManager.class).cancel(RUNG);
     // Also to end it: Android punishes a service that is stopped before it could show itself.
     try { app.startForegroundService(self); on = face != null; } catch (IllegalStateException e) { Log.w(Program.TAG, "The clock can't be shown now: " + e.getMessage()); } // Android allows it only while the window is there, or was a moment ago
   }
+
+  /** Somebody opened Cosmo: they know by now. */
+  static void heard(Context c) { c.getSystemService(NotificationManager.class).cancel(RUNG); }
 
   private static void alarm(Cosmo app, JSONObject face) {
     AlarmManager alarms = app.getSystemService(AlarmManager.class);

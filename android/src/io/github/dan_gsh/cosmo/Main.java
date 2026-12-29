@@ -82,7 +82,7 @@ public class Main extends Activity {
     if (program.trouble != null) heard(program.trouble); else if (program.url != null) open(); else program.run(null);
     awake();
   }
-  @Override protected void onStart() { super.onStart(); Cosmo.of(this).visible = true; }
+  @Override protected void onStart() { super.onStart(); Cosmo.of(this).visible = true; Face.heard(this); }
   @Override protected void onStop() { Cosmo.of(this).visible = false; super.onStop(); }
   @Override protected void onDestroy() { program.tell(null); root.removeAllViews(); page.destroy(); super.onDestroy(); }
 

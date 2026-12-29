@@ -7,6 +7,8 @@ second number, corrections the third.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-29
+
 ### Added
 
 - **Cosmo for Android:** the same Cosmo as an app for phones with Android 11 or newer, `Cosmo.apk`. The clock goes on while the screen is off, shows the time left as a notification, and rings when a block or a break
@@ -156,7 +158,8 @@ The first version.
 - **The forest:** a tree for every day you study, animals for your streaks, and a calendar of the year.
 - **Your data:** plain files on your computer, with a copy for each of the last 14 days.
 
-[Unreleased]: https://github.com/dan-gsh/cosmo/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/dan-gsh/cosmo/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/dan-gsh/cosmo/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/dan-gsh/cosmo/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/dan-gsh/cosmo/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/dan-gsh/cosmo/compare/v1.1.1...v1.2.0
