@@ -47,7 +47,7 @@ Windows and Android are packed from the same `server/` and `web/`. `desktop/` an
 ## What must never get in
 
 - Questions, solutions or pages of GATE Overflow or any book, not in a test or a picture either. Every Cosmo gets the books from GATE Overflow itself. Make up your own.
-- Anyone's study data, names, keys or passwords.
+- Anyone's study data or names, and no password, key, token or other secret, not even one that is only for trying. They stay outside the project, or are secrets on GitHub.
 - A change to a step of `MIGRATIONS` in `server/db.mjs` that is there already. Everyone's study record has been through it.
 - Anything that sends what a student enters to someone else.
 

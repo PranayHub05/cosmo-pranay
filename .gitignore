@@ -15,6 +15,14 @@
 *.ankiaddon
 *.apkg
 *.db
+# Keys and passwords: never here. The key Cosmo for Android is signed with is a secret on GitHub, see tools/android-key.ps1
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+.env*
+*password*.txt
 /.claude/
 
 # Node for Android: tools/android-runtime.mjs fetches it

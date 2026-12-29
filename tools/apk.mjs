@@ -1,7 +1,7 @@
 // Packs the Android app: node tools/apk.mjs for Cosmo itself, node tools/apk.mjs --try for one that is installed beside it and shares nothing with it.
 // The app has no libraries of its own, so Google's compilers are enough: ANDROID_HOME says where they are. Node for Android comes from tools/android-runtime.mjs.
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -53,10 +53,12 @@ for (const k of kinds) cpSync(join(ROOT, 'android/runtime', k), join(work, 'add/
 // ---- in one file, lined up and signed
 run(java('jar'), '--update', '--no-manifest', '--file', join(work, 'bare.apk'), '-C', join(work, 'add'), '.')
 run(tool('zipalign'), '-f', '-P', '16', '4', join(work, 'bare.apk'), join(work, 'even.apk'))
-const keys = process.env.COSMO_KEYSTORE ?? join(SDK, 'try.keystore'), secret = process.env.COSMO_KEYSTORE_PASSWORD ?? 'only-for-trying'
+const keys = process.env.COSMO_KEYSTORE ?? join(SDK, 'try.keystore'), note = join(SDK, 'try.password.txt') // the one for trying is made here, outside the project
+if (!process.env.COSMO_KEYSTORE && !existsSync(note)) writeFileSync(note, randomBytes(24).toString('hex'))
+process.env.COSMO_PASS = process.env.COSMO_KEYSTORE ? process.env.COSMO_KEYSTORE_PASSWORD : readFileSync(note, 'utf8').trim() // handed on without showing up in any command
 if (!process.env.COSMO_KEYSTORE && !trial) console.warn('No key for Cosmo itself (COSMO_KEYSTORE): this one is signed for trying only, and updates nobody’s Cosmo.')
-if (!process.env.COSMO_KEYSTORE && !existsSync(keys)) run(java('keytool'), '-genkeypair', '-keystore', keys, '-storepass', secret, '-alias', 'cosmo', '-keyalg', 'RSA', '-keysize', '3072', '-validity', '36500', '-dname', 'CN=Cosmo Try')
+if (!process.env.COSMO_KEYSTORE && !existsSync(keys)) run(java('keytool'), '-genkeypair', '-keystore', keys, '-storepass:env', 'COSMO_PASS', '-alias', 'cosmo', '-keyalg', 'RSA', '-keysize', '3072', '-validity', '36500', '-dname', 'CN=Cosmo Try')
 mkdirSync(dirname(OUT), { recursive: true })
-execFileSync(java('java'), ['-jar', join(SDK, 'build-tools', TOOLS, 'lib/apksigner.jar'), 'sign', '--ks', keys, '--ks-pass', 'env:COSMO_PASS', '--v4-signing-enabled', 'false', '--out', OUT, join(work, 'even.apk')], { stdio: 'inherit', env: { ...process.env, COSMO_PASS: secret } })
+execFileSync(java('java'), ['-jar', join(SDK, 'build-tools', TOOLS, 'lib/apksigner.jar'), 'sign', '--ks', keys, '--ks-pass', 'env:COSMO_PASS', '--v4-signing-enabled', 'false', '--out', OUT, join(work, 'even.apk')], { stdio: 'inherit' })
 if (!trial) writeFileSync(join(ROOT, 'dist/latest-android.json'), `${JSON.stringify({ version, size: statSync(OUT).size, sha256: createHash('sha256').update(readFileSync(OUT)).digest('hex') })}\n`) // what the Cosmos that are out there look for: android/update.mjs
 console.log(`${OUT}: Cosmo ${version} for ${kinds.join(', ')}, ${(statSync(OUT).size / 1e6).toFixed(1)} MB`)
